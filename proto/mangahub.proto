@@ -1,0 +1,177 @@
+syntax = "proto3";
+
+package mangahub.v1;
+
+option go_package = "mangahub/gen/mangahubpb;mangahubpb";
+
+// The gRPC server owns the database. The HTTP, TCP and UDP servers call these
+// services instead of touching the database themselves.
+//
+// Authentication: every call except Register, Login, SearchManga and GetManga
+// must carry the user's JWT in the "authorization: Bearer <token>" metadata.
+
+// ---------- Auth ----------
+
+service AuthService {
+  rpc Register(RegisterRequest) returns (AuthResponse);
+  rpc Login(LoginRequest) returns (AuthResponse);
+}
+
+message RegisterRequest {
+  string username = 1;
+  string password = 2;
+  string email = 3; // optional
+}
+
+message LoginRequest {
+  string username = 1; // username or email
+  string password = 2;
+}
+
+message User {
+  int64 id = 1;
+  string username = 2;
+  string role = 3; // user | admin (servers use "service" internally)
+  string email = 4;
+  int64 created_at_unix = 5;
+}
+
+message AuthResponse {
+  string token = 1;
+  User user = 2;
+}
+
+// ---------- Manga catalog ----------
+
+service MangaService {
+  rpc SearchManga(SearchMangaRequest) returns (SearchMangaResponse);
+  rpc GetManga(GetMangaRequest) returns (Manga);
+  // Admin only: publishes the next chapter and notifies followers over UDP.
+  rpc ReleaseChapter(ReleaseChapterRequest) returns (Manga);
+}
+
+message Manga {
+  string id = 1;
+  string title = 2;
+  string author = 3;
+  repeated string genres = 4;
+  string status = 5; // ongoing | completed
+  int32 total_chapters = 6;
+  string description = 7;
+  string cover_url = 8;
+}
+
+message SearchMangaRequest {
+  string query = 1;  // matches title, author or id
+  string genre = 2;
+  string status = 3;
+  int32 limit = 4;
+  int32 offset = 5;
+}
+
+message SearchMangaResponse {
+  repeated Manga items = 1;
+  int32 total = 2;
+}
+
+message GetMangaRequest {
+  string id = 1;
+}
+
+message ReleaseChapterRequest {
+  string manga_id = 1;
+}
+
+// ---------- Reading list ----------
+
+service LibraryService {
+  rpc GetLibrary(GetLibraryRequest) returns (GetLibraryResponse);
+  rpc AddToLibrary(AddToLibraryRequest) returns (LibraryEntry);
+  rpc UpdateProgress(UpdateProgressRequest) returns (LibraryEntry);
+  rpc RemoveFromLibrary(RemoveFromLibraryRequest) returns (RemoveFromLibraryResponse);
+}
+
+message LibraryEntry {
+  string manga_id = 1;
+  string manga_title = 2;
+  string status = 3; // plan_to_read | reading | completed | on_hold | dropped
+  int32 current_chapter = 4;
+  int32 total_chapters = 5;
+  int32 rating = 6; // 0 = not rated, otherwise 1-10
+  int64 updated_at_unix = 7;
+}
+
+message GetLibraryRequest {
+  string status = 1; // optional filter
+}
+
+message GetLibraryResponse {
+  repeated LibraryEntry items = 1;
+}
+
+message AddToLibraryRequest {
+  string manga_id = 1;
+  string status = 2; // defaults to plan_to_read
+  int32 current_chapter = 3;
+  int32 rating = 4; // 0 = not rated, otherwise 1-10
+}
+
+// Fields that are not set keep their current value.
+message UpdateProgressRequest {
+  string manga_id = 1;
+  optional int32 current_chapter = 2;
+  optional string status = 3;
+  optional int32 rating = 4;
+  string source = 5; // who made the change, e.g. "http:web" or "tcp:laptop"
+}
+
+message RemoveFromLibraryRequest {
+  string manga_id = 1;
+}
+
+message RemoveFromLibraryResponse {}
+
+// ---------- Events ----------
+
+// Internal service: the HTTP, TCP and UDP servers each keep one Subscribe
+// stream open and fan the events out to their own clients. Only tokens with
+// the "service" or "admin" role may subscribe.
+service EventService {
+  rpc Subscribe(SubscribeRequest) returns (stream Event);
+}
+
+message SubscribeRequest {
+  string subscriber = 1; // name used in logs
+  // Replays the buffered events with a larger seq before streaming new ones,
+  // so a server that lost its stream does not miss events. 0 = new events only.
+  int64 after_seq = 2;
+}
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  EVENT_TYPE_PROGRESS_UPDATED = 1;
+  EVENT_TYPE_LIBRARY_ADDED = 2;
+  EVENT_TYPE_CHAPTER_RELEASED = 3;
+}
+
+message Event {
+  EventType type = 1;
+  int64 at_unix = 2;
+  ProgressUpdated progress = 3; // set for PROGRESS_UPDATED and LIBRARY_ADDED
+  ChapterReleased chapter = 4;  // set for CHAPTER_RELEASED
+  int64 seq = 5;                 // increases by one per event
+}
+
+message ProgressUpdated {
+  int64 user_id = 1;
+  string username = 2;
+  LibraryEntry entry = 3;
+  string source = 4;
+}
+
+message ChapterReleased {
+  string manga_id = 1;
+  string manga_title = 2;
+  int32 chapter = 3;
+  repeated int64 user_ids = 4; // users who follow this manga
+}
