@@ -1,0 +1,129 @@
+# API reference
+
+## REST API (http://localhost:8080)
+
+JSON in, JSON out. Protected endpoints need `Authorization: Bearer <token>`.
+Errors always look like `{"error": "message"}`. CORS is open to any origin.
+
+| Status | When |
+|--------|------|
+| 400 | invalid JSON or invalid input (bad chapter, status, password, ...) |
+| 401 | missing, invalid or expired token; wrong password |
+| 403 | not allowed (releasing a chapter without the admin role) |
+| 404 | unknown manga, manga not in your library, unknown account |
+| 409 | username/email taken, manga already in your library |
+| 422 | releasing a chapter of a completed series |
+| 503 | the gRPC core is unreachable |
+
+### Accounts
+
+**POST /auth/register** — `{"username": "alice", "email": "alice@example.com", "password": "secret123"}` → `201`
+
+```json
+{"token": "eyJ...", "expires_at": 1790960000,
+ "user": {"id": 2, "username": "alice", "email": "alice@example.com", "role": "user", "created_at": 1790873600}}
+```
+
+Email is optional. Username: 3–30 letters, digits or `_`. Password: 8–72
+characters with at least one letter and one digit.
+
+**POST /auth/login** — `{"username": "alice", "password": "secret123"}` (the
+username may be an email) → `200`, same body as register.
+
+**GET /auth/me** 🔒 → `{"user": {"id": 2, "username": "alice", "role": "user"}, "expires_at": 1790960000}`
+
+### Manga
+
+**GET /manga?q=&genre=&status=&limit=20&offset=0** — search title, author or
+id; filter by genre (`Shounen`, `Romance`, ...) and status (`ongoing`,
+`completed`, `hiatus`, `cancelled`). `limit` ≤ 100.
+
+```json
+{"items": [{"id": "one-piece", "title": "One Piece", "author": "Oda Eiichiro",
+            "genres": ["Action", "Adventure", "Comedy", "Fantasy", "Shounen"],
+            "status": "ongoing", "total_chapters": 1160,
+            "description": "Monkey D. Luffy sets out to sea ..."}],
+ "total": 1, "limit": 20, "offset": 0}
+```
+
+**GET /manga/:id** — one manga. With a token, `my_entry` holds your library
+entry for it (absent if it is not in your library).
+
+**POST /manga/:id/release** 🔒 admin — adds one chapter, notifies followers
+over UDP and announces it in the chat. Returns the updated manga.
+
+### Library
+
+An entry looks like:
+
+```json
+{"manga_id": "one-piece", "manga_title": "One Piece", "status": "reading",
+ "current_chapter": 1095, "total_chapters": 1160, "rating": 9, "updated_at": 1790873600}
+```
+
+Statuses: `reading`, `completed`, `plan_to_read`, `on_hold`, `dropped`
+(`plan-to-read` is accepted too). Rating: 1–10, 0 = none.
+
+**GET /users/library?status=** 🔒 → `{"items": [entry, ...], "total": 3}`, newest first.
+
+**POST /users/library** 🔒 — `{"manga_id": "one-piece", "status": "reading", "current_chapter": 0, "rating": 0}` → `201` entry.
+Only `manga_id` is required; status defaults to `plan_to_read`. Adding a
+finished series as `completed` sets the chapter to the last one.
+
+**PUT /users/progress** 🔒 — `{"manga_id": "one-piece", "current_chapter": 1096}` → `200` entry.
+Send any of `current_chapter`, `status`, `rating`; the others keep their
+value. The update is broadcast to the user's TCP-connected devices. Optional
+header `X-Mangahub-Client: <name>` labels the source (`http:<name>`).
+
+**DELETE /users/library/:manga_id** 🔒 → `204`
+
+### Chat and health
+
+**GET /ws/chat** — WebSocket upgrade, see [protocols.md](protocols.md#websocket-chat).
+
+**GET /chat/history?room=general** 🔒 → `{"room": "general", "messages": [...]}` (last 50, kept in memory).
+
+**GET /health** → `200 {"status": "ok", "http": "ok", "core": "ok", "chat_users": 2, "time": ...}`,
+or `503` with `"status": "degraded", "core": "unavailable"`.
+
+**GET /ui/** — the web UI.
+
+### curl example
+
+```sh
+TOKEN=$(curl -s localhost:8080/auth/login -d '{"username":"alice","password":"secret123"}' | jq -r .token)
+curl -s localhost:8080/users/library -H "Authorization: Bearer $TOKEN"
+curl -s -X PUT localhost:8080/users/progress -H "Authorization: Bearer $TOKEN" \
+     -d '{"manga_id":"one-piece","current_chapter":1096}'
+```
+
+## gRPC services (localhost:50051)
+
+Defined in [proto/mangahub.proto](../proto/mangahub.proto). Send the token as
+metadata `authorization: Bearer <token>`. Public methods: `Register`, `Login`,
+`SearchManga`, `GetManga` and the health service.
+
+| Service | Method | Notes |
+|---------|--------|-------|
+| AuthService | `Register(RegisterRequest) → AuthResponse` | |
+| | `Login(LoginRequest) → AuthResponse` | username or email |
+| MangaService | `SearchManga(SearchMangaRequest) → SearchMangaResponse` | query, genre, status, limit, offset |
+| | `GetManga(GetMangaRequest) → Manga` | |
+| | `ReleaseChapter(ReleaseChapterRequest) → Manga` | admin |
+| LibraryService | `GetLibrary`, `AddToLibrary`, `UpdateProgress`, `RemoveFromLibrary` | caller's own library |
+| EventService | `Subscribe(SubscribeRequest) → stream Event` | server-side streaming; `service` or `admin` role; `after_seq` replays missed events |
+| grpc.health.v1.Health | `Check` | |
+
+Status codes follow the REST table: `InvalidArgument`, `Unauthenticated`,
+`PermissionDenied`, `NotFound`, `AlreadyExists`, `FailedPrecondition`,
+`Internal`. Reflection is enabled, so [grpcurl](https://github.com/fullstorydev/grpcurl) works:
+
+```sh
+grpcurl -plaintext localhost:50051 list
+grpcurl -plaintext -d '{"id":"one-piece"}' localhost:50051 mangahub.v1.MangaService/GetManga
+grpcurl -plaintext -H "authorization: Bearer $TOKEN" \
+        -d '{"manga_id":"one-piece","current_chapter":1097,"source":"grpcurl"}' \
+        localhost:50051 mangahub.v1.LibraryService/UpdateProgress
+```
+
+Or with the CLI: `mangahub grpc manga get --id one-piece`.
