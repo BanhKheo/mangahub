@@ -1,0 +1,56 @@
+# Runs each MangaHub server in its own container:
+#   docker compose up --build
+# Then use the CLI or the web UI (http://localhost:8080/ui/) from the host.
+# Set MANGAHUB_JWT_SECRET and MANGAHUB_ADMIN_PASSWORD in a .env file for
+# anything beyond a local demo.
+
+x-mangahub: &mangahub
+  build: .
+  image: mangahub:local
+  restart: unless-stopped
+  environment: &env
+    MANGAHUB_CORE_ADDR: grpc-server:50051
+    MANGAHUB_JWT_SECRET: ${MANGAHUB_JWT_SECRET:-mangahub-dev-secret}
+    MANGAHUB_LOG_LEVEL: ${MANGAHUB_LOG_LEVEL:-info}
+
+services:
+  grpc-server:
+    <<: *mangahub
+    command: grpc-server
+    environment:
+      <<: *env
+      MANGAHUB_ADMIN_USER: ${MANGAHUB_ADMIN_USER:-admin}
+      MANGAHUB_ADMIN_PASSWORD: ${MANGAHUB_ADMIN_PASSWORD:-admin123}
+    volumes:
+      - db:/app/db
+    ports:
+      - "50051:50051"
+
+  api-server:
+    <<: *mangahub
+    command: api-server
+    depends_on: [grpc-server]
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+
+  tcp-server:
+    <<: *mangahub
+    command: tcp-server
+    depends_on: [grpc-server]
+    ports:
+      - "9090:9090"
+
+  udp-server:
+    <<: *mangahub
+    command: udp-server
+    depends_on: [grpc-server]
+    ports:
+      - "9091:9091/udp"
+
+volumes:
+  db:
