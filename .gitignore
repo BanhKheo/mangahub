@@ -1,0 +1,7 @@
+/bin/
+*.exe
+*.db
+*.db-wal
+*.db-shm
+.env
+test-report.txt
