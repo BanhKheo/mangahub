@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MangaHub</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d1452f'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Manga<span>Hub</span></div>
+    <nav id="tabs" hidden>
+      <button data-page="browse" class="active">Browse</button>
+      <button data-page="library">My Library</button>
+      <button data-page="chat">Chat</button>
+    </nav>
+    <div id="who"></div>
+  </header>
+
+  <main>
+    <!-- Login / register -->
+    <section id="page-auth" class="page auth">
+      <div class="card auth-card">
+        <h1>Track your manga. Sync every device. Talk with readers.</h1>
+        <p class="muted">One app, five protocols: HTTP, gRPC, TCP, UDP and WebSocket.</p>
+        <div class="seg">
+          <button id="show-login" class="active">Log in</button>
+          <button id="show-register">Register</button>
+        </div>
+        <form id="login-form">
+          <label>Username or email<input name="username" autocomplete="username" required></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+          <button class="primary" type="submit">Log in</button>
+        </form>
+        <form id="register-form" hidden>
+          <label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+"></label>
+          <label>Email (optional)<input name="email" type="email" autocomplete="email"></label>
+          <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
+          <p class="hint">At least 8 characters with a letter and a digit.</p>
+          <button class="primary" type="submit">Create account</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Browse -->
+    <section id="page-browse" class="page" hidden>
+      <form id="search-form" class="toolbar">
+        <input name="q" type="search" placeholder="Search title or author..." aria-label="Search">
+        <select name="genre" aria-label="Genre">
+          <option value="">All genres</option>
+          <option>Shounen</option><option>Shoujo</option><option>Seinen</option><option>Josei</option>
+          <option>Action</option><option>Adventure</option><option>Comedy</option><option>Drama</option>
+          <option>Fantasy</option><option>Horror</option><option>Mystery</option><option>Romance</option>
+          <option>Sci-Fi</option><option>Slice of Life</option><option>Sports</option><option>Supernatural</option>
+        </select>
+        <select name="status" aria-label="Status">
+          <option value="">Any status</option>
+          <option value="ongoing">Ongoing</option><option value="completed">Completed</option><option value="hiatus">Hiatus</option>
+        </select>
+        <button class="primary" type="submit">Search</button>
+      </form>
+      <p id="result-count" class="muted"></p>
+      <div id="results" class="grid"></div>
+      <div class="pager">
+        <button id="prev-page">Previous</button>
+        <span id="page-info"></span>
+        <button id="next-page">Next</button>
+      </div>
+    </section>
+
+    <!-- Library -->
+    <section id="page-library" class="page" hidden>
+      <div class="toolbar">
+        <select id="library-filter" aria-label="Filter">
+          <option value="">All entries</option>
+          <option value="reading">Reading</option><option value="completed">Completed</option>
+          <option value="plan_to_read">Plan to read</option><option value="on_hold">On hold</option><option value="dropped">Dropped</option>
+        </select>
+        <span class="muted">Progress changes are pushed to your TCP-connected devices.</span>
+      </div>
+      <div id="library"></div>
+    </section>
+
+    <!-- Chat -->
+    <section id="page-chat" class="page" hidden>
+      <div class="chat">
+        <div class="chat-head">
+          <strong id="chat-room">#general</strong>
+          <span id="chat-state" class="pill">offline</span>
+          <span class="spacer"></span>
+          <button id="chat-general">General room</button>
+        </div>
+        <div id="chat-log" class="chat-log" aria-live="polite"></div>
+        <form id="chat-form" class="chat-input">
+          <input name="message" maxlength="500" placeholder="Message... (/pm user text for a private message)" autocomplete="off">
+          <button class="primary" type="submit">Send</button>
+        </form>
+        <aside>
+          <h3>Online</h3>
+          <ul id="chat-users"></ul>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="detail">
+    <form method="dialog" class="close-row"><button aria-label="Close">&times;</button></form>
+    <div id="detail-body"></div>
+  </dialog>
+
+  <div id="toasts"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

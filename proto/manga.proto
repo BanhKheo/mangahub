@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package mangahub.v1;
+
+option go_package = "mangahub/gen/mangahubpb;mangahubpb";
+
+service MangaService {
+  rpc SearchManga(SearchMangaRequest) returns (SearchMangaResponse);
+  rpc GetManga(GetMangaRequest) returns (Manga);
+  // Admin only: publishes the next chapter and notifies followers over UDP.
+  rpc ReleaseChapter(ReleaseChapterRequest) returns (Manga);
+}
+
+message Manga {
+  string id = 1;
+  string title = 2;
+  string author = 3;
+  repeated string genres = 4;
+  string status = 5; // ongoing | completed
+  int32 total_chapters = 6;
+  string description = 7;
+  string cover_url = 8;
+}
+
+message SearchMangaRequest {
+  string query = 1;  // matches title, author or id
+  string genre = 2;
+  string status = 3;
+  int32 limit = 4;
+  int32 offset = 5;
+}
+
+message SearchMangaResponse {
+  repeated Manga items = 1;
+  int32 total = 2;
+}
+
+message GetMangaRequest {
+  string id = 1;
+}
+
+message ReleaseChapterRequest {
+  string manga_id = 1;
+}

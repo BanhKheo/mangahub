@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package mangahub.v1;
+
+option go_package = "mangahub/gen/mangahubpb;mangahubpb";
+
+service LibraryService {
+  rpc GetLibrary(GetLibraryRequest) returns (GetLibraryResponse);
+  rpc AddToLibrary(AddToLibraryRequest) returns (LibraryEntry);
+  rpc UpdateProgress(UpdateProgressRequest) returns (LibraryEntry);
+  rpc RemoveFromLibrary(RemoveFromLibraryRequest) returns (RemoveFromLibraryResponse);
+}
+
+message LibraryEntry {
+  string manga_id = 1;
+  string manga_title = 2;
+  string status = 3; // plan_to_read | reading | completed | on_hold | dropped
+  int32 current_chapter = 4;
+  int32 total_chapters = 5;
+  int32 rating = 6; // 0 = not rated, otherwise 1-10
+  int64 updated_at_unix = 7;
+}
+
+message GetLibraryRequest {
+  string status = 1; // optional filter
+}
+
+message GetLibraryResponse {
+  repeated LibraryEntry items = 1;
+}
+
+message AddToLibraryRequest {
+  string manga_id = 1;
+  string status = 2; // defaults to plan_to_read
+  int32 current_chapter = 3;
+  int32 rating = 4; // 0 = not rated, otherwise 1-10
+}
+
+// Fields that are not set keep their current value.
+message UpdateProgressRequest {
+  string manga_id = 1;
+  optional int32 current_chapter = 2;
+  optional string status = 3;
+  optional int32 rating = 4;
+  string source = 5; // who made the change, e.g. "http:web" or "tcp:laptop"
+}
+
+message RemoveFromLibraryRequest {
+  string manga_id = 1;
+}
+
+message RemoveFromLibraryResponse {}

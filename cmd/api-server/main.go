@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"mangahub/internal/api"
-	"mangahub/internal/config"
+	"mangahub/backend/config"
+	"mangahub/backend/httpserver"
 	"mangahub/pkg/utils"
 )
 
@@ -18,7 +18,7 @@ func main() {
 	log := utils.NewLogger("http")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := api.Run(ctx, cfg, log); err != nil {
+	if err := httpserver.Run(ctx, cfg, log); err != nil {
 		log.Error("server stopped", "error", err)
 		os.Exit(1)
 	}

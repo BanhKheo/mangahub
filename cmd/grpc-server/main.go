@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"mangahub/internal/config"
-	"mangahub/internal/core"
+	"mangahub/backend/config"
+	"mangahub/backend/grpcserver"
 	"mangahub/pkg/utils"
 )
 
@@ -18,7 +18,7 @@ func main() {
 	log := utils.NewLogger("grpc")
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := core.Run(ctx, cfg, log); err != nil {
+	if err := grpcserver.Run(ctx, cfg, log); err != nil {
 		log.Error("server stopped", "error", err)
 		os.Exit(1)
 	}

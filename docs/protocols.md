@@ -1,7 +1,9 @@
 # Protocol reference: TCP, UDP and WebSocket
 
 All three use JSON objects with a `type` field. Timestamps are Unix seconds.
-The Go types are in [pkg/models/messages.go](../pkg/models/messages.go).
+The Go types are in [tcp_messages.go](../pkg/models/tcp_messages.go),
+[udp_messages.go](../pkg/models/udp_messages.go), and [chat_messages.go](../pkg/models/chat_messages.go).
+The protocols share the small reply and envelope types in [messages.go](../pkg/models/messages.go).
 
 ## TCP progress sync (port 9090)
 

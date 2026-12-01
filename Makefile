@@ -18,7 +18,7 @@ acceptance:     ## every test with a PASS/FAIL report (test-report.txt), plus th
 
 proto:          ## regenerate gen/mangahubpb (needs protoc, protoc-gen-go, protoc-gen-go-grpc)
 	protoc -I proto --go_out=gen --go_opt=module=mangahub/gen \
-		--go-grpc_out=gen --go-grpc_opt=module=mangahub/gen proto/mangahub.proto
+		--go-grpc_out=gen --go-grpc_opt=module=mangahub/gen $(wildcard proto/*.proto)
 
 data:           ## re-import 100 series from the MangaDex API
 	go run ./cmd/mangadex-import -count 100 -out data/mangadex.json

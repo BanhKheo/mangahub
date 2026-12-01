@@ -16,11 +16,11 @@ powershell -ExecutionPolicy Bypass -File scripts\run-tests.ps1
 |-------------|---------|
 | Only the Go tests (no CLI) | `scripts\run-tests.ps1 -SkipCli` |
 | One area, e.g. TCP | `scripts\run-tests.ps1 -SkipCli -Run AcceptanceTCP` |
-| Some cases | `go test ./internal/e2e -run "Acceptance/TC-AUTH-0[1-5]" -v` |
+| Some cases | `go test ./tests/e2e -run "TestAcceptanceAuth/TC-AUTH-0[1-5]" -v` |
 | Only the CLI checks | `powershell -ExecutionPolicy Bypass -File scripts\cli-smoke-test.ps1` |
 | Plain Go | `go test ./...` (about 30 s) |
 
-- **TC-...** cases are in [internal/e2e/acceptance_test.go](../internal/e2e/acceptance_test.go).
+- **TC-...** cases are grouped by feature under [tests/e2e](../tests/e2e).
   Each test starts the gRPC core, HTTP/WebSocket, TCP and UDP servers on random
   ports with a temporary database, so they never touch `mangahub.db` and can
   run while your own servers are up.
@@ -29,9 +29,9 @@ powershell -ExecutionPolicy Bypass -File scripts\run-tests.ps1
   19090, 19091 and 50052 with a throwaway database and the real `data/`
   catalog, and runs the commands from the README. Your `~/.mangahub` profiles
   are not used.
-- The older tests ([e2e_test.go](../internal/e2e/e2e_test.go),
-  [core_test.go](../internal/core/core_test.go), [auth](../internal/auth/auth_test.go),
-  [manga](../internal/manga/seed_test.go), [utils](../pkg/utils/validate_test.go))
+- The protocol flow tests in [tests/e2e](../tests/e2e) and the tests for
+  [core](../backend/grpcserver/core_test.go), [auth](../backend/auth/auth_test.go),
+  [manga](../pkg/catalogseed/seed_test.go), and [utils](../pkg/utils/validate_test.go)
   run as well.
 
 The TC cases use a small catalog of 7 series, one per publication status:
@@ -41,10 +41,10 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 
 ## When the grader's list has a case that is not here
 
-1. Find the closest section below and copy a similar `t.Run(...)` block in
-   `acceptance_test.go`.
+1. Find the closest section below and copy a similar `t.Run(...)` block in the
+   matching test file under `tests/e2e`.
 2. Give it the next number and run it with
-   `go test ./internal/e2e -run "Acceptance/TC-XXX-NN" -v`.
+   `go test ./tests/e2e -run "Acceptance/TC-XXX-NN" -v`.
 3. If it fails, the test output shows the request and what came back.
 
 ## Cases

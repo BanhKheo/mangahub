@@ -99,19 +99,19 @@ curl -s -X PUT localhost:8080/users/progress -H "Authorization: Bearer $TOKEN" \
 
 ## gRPC services (localhost:50051)
 
-Defined in [proto/mangahub.proto](../proto/mangahub.proto). Send the token as
+The schemas are grouped by feature under [proto/](../proto). Send the token as
 metadata `authorization: Bearer <token>`. Public methods: `Register`, `Login`,
 `SearchManga`, `GetManga` and the health service.
 
 | Service | Method | Notes |
 |---------|--------|-------|
-| AuthService | `Register(RegisterRequest) → AuthResponse` | |
+| [AuthService](../proto/auth.proto) | `Register(RegisterRequest) → AuthResponse` | |
 | | `Login(LoginRequest) → AuthResponse` | username or email |
-| MangaService | `SearchManga(SearchMangaRequest) → SearchMangaResponse` | query, genre, status, limit, offset |
+| [MangaService](../proto/manga.proto) | `SearchManga(SearchMangaRequest) → SearchMangaResponse` | query, genre, status, limit, offset |
 | | `GetManga(GetMangaRequest) → Manga` | |
 | | `ReleaseChapter(ReleaseChapterRequest) → Manga` | admin |
-| LibraryService | `GetLibrary`, `AddToLibrary`, `UpdateProgress`, `RemoveFromLibrary` | caller's own library |
-| EventService | `Subscribe(SubscribeRequest) → stream Event` | server-side streaming; `service` or `admin` role; `after_seq` replays missed events |
+| [LibraryService](../proto/library.proto) | `GetLibrary`, `AddToLibrary`, `UpdateProgress`, `RemoveFromLibrary` | caller's own library |
+| [EventService](../proto/events.proto) | `Subscribe(SubscribeRequest) → stream Event` | server-side streaming; `service` or `admin` role; `after_seq` replays missed events |
 | grpc.health.v1.Health | `Check` | |
 
 Status codes follow the REST table: `InvalidArgument`, `Unauthenticated`,
@@ -127,3 +127,21 @@ grpcurl -plaintext -H "authorization: Bearer $TOKEN" \
 ```
 
 Or with the CLI: `mangahub grpc manga get --id one-piece`.
+
+### Regenerating the Go contract
+
+Edit the feature's `.proto` file. Each file contains the RPCs and messages
+for one service. [mangahub.proto](../proto/mangahub.proto) re-exports the
+contract for consumers that import it as a whole. All files share the
+`mangahub.v1` Protobuf package and the `mangahub/gen/mangahubpb` Go import path.
+
+With `protoc`, `protoc-gen-go` and `protoc-gen-go-grpc` on PATH, run
+`make proto` at the repository root. The equivalent in PowerShell is
+
+```powershell
+$protoFiles = Get-ChildItem -LiteralPath proto -Filter '*.proto' -File | ForEach-Object { "proto/$($_.Name)" }
+protoc -I proto --go_out=gen --go_opt=module=mangahub/gen --go-grpc_out=gen --go-grpc_opt=module=mangahub/gen @protoFiles
+```
+
+Commit the schema changes and the resulting files in [gen/mangahubpb](../gen/mangahubpb) together.
+HTTP JSON fields are defined in the feature DTOs for [auth](../backend/httpserver/auth/dto.go), [manga](../backend/httpserver/manga/dto.go) and [library](../backend/httpserver/library/dto.go).

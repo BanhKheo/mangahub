@@ -8,8 +8,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"mangahub/internal/config"
-	"mangahub/internal/tcp"
+	"mangahub/backend/config"
+	"mangahub/backend/tcp"
 	"mangahub/pkg/utils"
 )
 

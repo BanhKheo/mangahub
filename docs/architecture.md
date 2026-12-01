@@ -28,6 +28,24 @@
 
 The CLI also calls the core directly over gRPC (`mangahub grpc ...`).
 
+### Where to make changes
+
+| Change | Start here |
+| --- | --- |
+| Login form and request | The [view](../frontend/web/static/auth/view.js) reads the form and displays feedback. The [auth API](../frontend/web/static/auth/api.js) sends the credentials using the [HTTP transport](../frontend/web/static/api/http.js). |
+| HTTP login endpoint | The [root router](../backend/httpserver/routes.go) mounts each feature. The [auth routes](../backend/httpserver/auth/routes.go) bind the URL, the [handler](../backend/httpserver/auth/handler.go) calls the gRPC client, the [DTOs](../backend/httpserver/auth/dto.go) define JSON fields, and the [mapper](../backend/httpserver/auth/mapper.go) builds the response. Manga and library follow the same layout. |
+| gRPC login and persistence | [AuthService contract](../proto/auth.proto) → [service registration](../backend/grpcserver/server.go) → [credential checks and token issuance](../backend/grpcserver/auth/service.go) → [account queries](../backend/grpcserver/internal/storage/user/accounts.go). |
+| Common HTTP behavior | [RPC forwarding](../backend/httpserver/internal/httpx/rpc.go) sets deadlines, forwards JWTs and maps gRPC status codes. [Auth middleware](../backend/httpserver/auth/middleware.go) checks incoming tokens. |
+| CLI | [Terminal commands](../frontend/cli) handle flags and output. The [REST client](../frontend/cli/api) implements typed HTTP operations. The [launcher](../cmd/mangahub/server_start.go) starts the servers. |
+| SQLite schema | The [schema](../backend/grpcserver/internal/storage/database/sqlite.go) and [repositories](../backend/grpcserver/internal/storage) are private to the gRPC server. The Go compiler enforces this import boundary. |
+| Other protocols | The HTTP server hosts the [WebSocket hub](../backend/httpserver/websocket). The [TCP server](../backend/tcp) handles progress sync. The [UDP server](../backend/udp) delivers release notifications. All three use the same [event subscription loop](../backend/eventstream/subscription.go). |
+
+For a progress update, follow the [web library API](../frontend/web/static/library/api.js)
+through the [HTTP handler](../backend/httpserver/library/handler.go) to
+[LibraryService.UpdateProgress](../backend/grpcserver/library/service.go).
+It writes through the [library repository](../backend/grpcserver/internal/storage/user/library.go)
+and publishes an event that the [TCP server](../backend/tcp/progress.go) broadcasts.
+
 **Why one core owns the database.** Every write goes through the same
 validation code, and the core knows about every change, so it can publish one
 event stream that the other servers follow. The other servers stay stateless
@@ -38,7 +56,7 @@ start before the core, without losing data.
 All servers share `MANGAHUB_JWT_SECRET`, so the HTTP, TCP, UDP and WebSocket
 servers verify tokens locally and reject bad ones before any network call.
 They then forward the user's token to the core, which verifies it again in a
-gRPC interceptor ([internal/core/server.go](../internal/core/server.go)).
+gRPC interceptor ([backend/grpcserver/interceptors.go](../backend/grpcserver/interceptors.go)).
 Servers that subscribe to events mint short-lived tokens with the `service`
 role; users cannot open the event stream.
 
@@ -74,7 +92,7 @@ api-server: posts a system message in the manga's chat room and in #general
 
 ### Event stream and missed events
 
-The core's broker ([internal/core/events.go](../internal/core/events.go))
+The core's broker ([backend/grpcserver/events/broker.go](../backend/grpcserver/events/broker.go))
 numbers events and keeps the last 256. A subscriber that loses its stream (core
 restart, network problem) reconnects with backoff (1 s → 10 s) and sends the
 last sequence number it saw; the core replays what it still has. A subscriber
@@ -93,7 +111,7 @@ user_progress (user_id → users.id, manga_id → manga.id, current_chapter,
 ```
 
 Foreign keys are enforced (`ON DELETE CASCADE`). The schema is in
-[pkg/database/sqlite.go](../pkg/database/sqlite.go). SQLite runs in WAL mode
+[backend/grpcserver/internal/storage/database/sqlite.go](../backend/grpcserver/internal/storage/database/sqlite.go). SQLite runs in WAL mode
 with a busy timeout and immediate transactions, so readers do not block and
 concurrent writers wait instead of failing. All queries are parameterized;
 genre filtering uses SQLite's `json_each` over the genres array.

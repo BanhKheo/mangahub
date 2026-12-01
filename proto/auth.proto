@@ -1,0 +1,34 @@
+syntax = "proto3";
+
+package mangahub.v1;
+
+option go_package = "mangahub/gen/mangahubpb;mangahubpb";
+
+service AuthService {
+  rpc Register(RegisterRequest) returns (AuthResponse);
+  rpc Login(LoginRequest) returns (AuthResponse);
+}
+
+message RegisterRequest {
+  string username = 1;
+  string password = 2;
+  string email = 3; // optional
+}
+
+message LoginRequest {
+  string username = 1; // username or email
+  string password = 2;
+}
+
+message User {
+  int64 id = 1;
+  string username = 2;
+  string role = 3; // user | admin (servers use "service" internally)
+  string email = 4;
+  int64 created_at_unix = 5;
+}
+
+message AuthResponse {
+  string token = 1;
+  User user = 2;
+}

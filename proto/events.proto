@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package mangahub.v1;
+
+option go_package = "mangahub/gen/mangahubpb;mangahubpb";
+
+import "library.proto";
+
+// Internal service: the HTTP, TCP and UDP servers each keep one Subscribe
+// stream open and fan the events out to their own clients. Only tokens with
+// the "service" or "admin" role may subscribe.
+service EventService {
+  rpc Subscribe(SubscribeRequest) returns (stream Event);
+}
+
+message SubscribeRequest {
+  string subscriber = 1; // name used in logs
+  // Replays the buffered events with a larger seq before streaming new ones,
+  // so a server that lost its stream does not miss events. 0 = new events only.
+  int64 after_seq = 2;
+}
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  EVENT_TYPE_PROGRESS_UPDATED = 1;
+  EVENT_TYPE_LIBRARY_ADDED = 2;
+  EVENT_TYPE_CHAPTER_RELEASED = 3;
+}
+
+message Event {
+  EventType type = 1;
+  int64 at_unix = 2;
+  ProgressUpdated progress = 3; // set for PROGRESS_UPDATED and LIBRARY_ADDED
+  ChapterReleased chapter = 4;  // set for CHAPTER_RELEASED
+  int64 seq = 5;                 // increases by one per event
+}
+
+message ProgressUpdated {
+  int64 user_id = 1;
+  string username = 2;
+  LibraryEntry entry = 3;
+  string source = 4;
+}
+
+message ChapterReleased {
+  string manga_id = 1;
+  string manga_title = 2;
+  int32 chapter = 3;
+  repeated int64 user_ids = 4; // users who follow this manga
+}
