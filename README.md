@@ -29,45 +29,6 @@ progress changes (from any protocol) the TCP server pushes it to all of that
 user's devices; when an admin releases a chapter, the UDP server notifies the
 followers and the chat announces it. See [docs/architecture.md](docs/architecture.md).
 
-## Remaining assignment work
-
-The CLI and browser exercise real HTTP, TCP, UDP, WebSocket and gRPC connections.
-The seed contains 182 distinct manga across 32 genres. The items below are still
-open under the [student specification v3.0](IT096IIU_MangaHub_Project_Student.pdf).
-
-- [ ] **Go terminal interface (F01–F05, pp. 1–4).** Build a keyboard-driven
-  `tview` client for login and registration, manga search and details, library
-  and progress, room chat, notifications, and connection status/help. Dispatch
-  incoming network events through the UI event loop so the user can keep typing.
-  Document separate launch commands for the TUI, Gin backend and gRPC catalog.
-- [ ] **SQLite ownership (F01, F03, pp. 3–5).** Move accounts and library progress
-  from the gRPC core to Gin's SQLite database. Keep manga in the catalog service's
-  database. Verify that accounts, library entries and chapter counts survive restarts.
-- [ ] **Progress ordering and delivery (F03, pp. 3–5).** Persist a server-side
-  `version` that increases for each update to a library entry. Enforce
-  `0 <= current_chapter <= total_chapters`, including when the total is zero.
-  After a successful write, push the update only to the user's other sessions.
-  Revise [TC-TCP-08](tests/e2e/tcp_test.go), which currently expects the sender
-  to receive its own update. Verify that a second TUI updates without refresh
-  and a different account receives no event.
-- [ ] **Catalog RPC and seed (F02, F04, F06, pp. 3–4).** Add the required
-  `UpdateChapters` unary RPC alongside `SearchManga` and `GetManga`, regenerate
-  the Go stubs and have Gin call it on an admin release. The current contract
-  exposes `ReleaseChapter`. Import seed data only when the catalog is empty.
-  [Catalog contract](proto/manga.proto) · [Startup code](backend/grpcserver/bootstrap.go)
-- [ ] **Live verification (pp. 6–7).** Demonstrate UDP alerts inside two
-  subscribed TUIs, room isolation and disconnect handling in WebSocket chat,
-  and a bounded HTTP error in the TUI when the catalog is stopped. Record
-  expected and observed results for the report.
-- [ ] **Submission (pp. 6–8).** Write the English `REPORT.pdf` (4–5 pages of
-  main content) with the architecture, protocol choices, two end-to-end flows,
-  test evidence, a real defect and retest, limitations, individual contributions
-  and three AI-assisted interactions, including a verification decision. Add a
-  sample configuration such as `.env.example` with placeholder values. Package
-  the source, stubs, seed, schema, tests, run guide and report as `GroupXX_MangaHub.zip`.
-
-Redis caching (F07) is optional.
-
 ## Requirements
 
 - Go 1.26 or newer (`go version`). No C compiler is needed: the SQLite driver
