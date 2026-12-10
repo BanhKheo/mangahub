@@ -1,7 +1,55 @@
+# Build output
 /bin/
+/dist/
 *.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+
+# Go test and coverage
+coverage.out
+coverage.html
+*.coverprofile
+test-report.txt
+
+# SQLite databases (created on first start)
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+
+# Secrets and local environment
 .env
-test-report.txt
+.env.*
+!.env.example
+
+# Logs and temp files
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+tmp/
+
+# AI / code-intelligence tool folders
+.serena/
+.codegraph/
+.claude/
+.cursor/
+.aider*
+.repomix/
+repomix-output.*
+CLAUDE.local.md
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.iml
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
