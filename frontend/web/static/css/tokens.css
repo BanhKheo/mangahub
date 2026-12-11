@@ -40,6 +40,8 @@
   --warn-ink: #ffd08a;
   --danger: #ff6b5e;
   --danger-ink: #ffb4ab;
+  --danger-soft: #3a1f24;     /* hover fill behind danger text */
+  --on-danger: #1a0b0a;       /* text on a --danger fill */
   --tone: #343b4d;            /* placeholder screentone */
   --scrim: #0b0d13;           /* overlays: cover badges, dialog backdrop, art fade */
   --shadow-ink: #000000;

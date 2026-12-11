@@ -91,7 +91,14 @@ export function start() {
 
 // Paths for links, so pages do not build URLs by hand.
 export const paths = {
-  manga: (id) => "/manga/" + encodeURIComponent(id),
+  // browse takes filters ({ q, genre, status, page, view }); empty ones are left out.
+  browse: (filters = {}) => {
+    const keep = ([k, v]) => v !== "" && v != null && !(k === "page" && Number(v) === 1);
+    const qs = new URLSearchParams(Object.entries(filters).filter(keep));
+    return "/browse" + (qs.size ? "?" + qs : "");
+  },
+  // manga with start opens the title and goes straight to the next chapter.
+  manga: (id, { start = false } = {}) => "/manga/" + encodeURIComponent(id) + (start ? "?start=1" : ""),
   read: (mangaId, chapterId) => "/read/" + encodeURIComponent(mangaId) + "/" + encodeURIComponent(chapterId),
   chat: (room) => "/chat" + (room ? "/" + encodeURIComponent(room) : ""),
 };

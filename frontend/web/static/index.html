@@ -24,62 +24,82 @@
         <svg class="brand-mark" data-icon="brand"></svg>
         <span>MangaHub</span>
       </a>
-      <div class="search-pill" role="search">
+      <form id="header-search" class="search-pill" role="search">
         <svg data-icon="search"></svg>
-        <input id="search-q" name="q" form="search-form" type="search" placeholder="Search manga or author" aria-label="Search manga or author">
-      </div>
+        <input id="search-q" name="q" type="search" placeholder="Search manga or author" aria-label="Search manga or author" autocomplete="off">
+        <ul id="search-list" class="search-list" role="listbox" aria-label="Suggestions" hidden></ul>
+        <p id="search-status" class="sr-only" aria-live="polite"></p>
+      </form>
       <nav id="tabs" aria-label="Sections">
-        <a href="#/" data-page="browse">Browse</a>
+        <a href="#/" data-page="home">Home</a>
+        <a href="#/browse" data-page="browse">Browse</a>
+        <div class="menu-wrap">
+          <button id="genres-btn" class="tab-btn" type="button">Genres <svg data-icon="chevron-down"></svg></button>
+          <div id="genres-panel" class="menu-panel genres-panel"></div>
+        </div>
         <a href="#/library" data-page="library">My library</a>
         <a href="#/chat" data-page="chat">Chat</a>
       </nav>
+      <button id="search-toggle" class="round header-icon" type="button" aria-label="Search" aria-controls="header-search" aria-expanded="false"><svg data-icon="search"></svg></button>
       <div id="who"></div>
+      <button id="menu-toggle" class="round header-icon" type="button" aria-label="Menu" aria-haspopup="dialog"><svg data-icon="menu"></svg></button>
     </div>
   </header>
+  <dialog id="drawer" class="drawer" aria-label="Menu"></dialog>
 
   <main id="main" tabindex="-1">
-    <!-- Browse: open to everyone -->
-    <section id="page-browse" class="page">
-      <section class="shelf" aria-labelledby="ongoing-title">
+    <!-- Home: discovery, open to everyone -->
+    <section id="page-home" class="page" hidden>
+      <section id="spotlight" class="spotlight" aria-roledescription="carousel" aria-label="Spotlight"></section>
+
+      <section id="continue-shelf" class="shelf" aria-labelledby="continue-title" hidden>
+        <div class="shelf-head">
+          <h2 id="continue-title">Continue reading</h2>
+          <a class="view-all" href="#/library">View all <span aria-hidden="true">→</span></a>
+        </div>
+        <div id="continue-row" class="row-scroll"></div>
+      </section>
+
+      <section id="ongoing-shelf" class="shelf" aria-labelledby="ongoing-title">
         <div class="shelf-head">
           <h2 id="ongoing-title">Ongoing series</h2>
+          <a class="view-all" href="#/browse?status=ongoing">View all <span aria-hidden="true">→</span></a>
           <div class="shelf-arrows">
-            <button id="row-prev" class="round" type="button" aria-label="Scroll ongoing series left">
-              <svg data-icon="chevron-left"></svg>
-            </button>
-            <button id="row-next" class="round" type="button" aria-label="Scroll ongoing series right">
-              <svg data-icon="chevron-right"></svg>
-            </button>
+            <button id="ongoing-prev" class="round" type="button" aria-label="Scroll ongoing series left"><svg data-icon="chevron-left"></svg></button>
+            <button id="ongoing-next" class="round" type="button" aria-label="Scroll ongoing series right"><svg data-icon="chevron-right"></svg></button>
           </div>
         </div>
         <div id="ongoing-row" class="row-scroll"></div>
       </section>
 
-      <section class="shelf" aria-labelledby="all-title">
+      <section class="shelf" aria-labelledby="genres-title">
         <div class="shelf-head">
-          <h2 id="all-title">All manga</h2>
-          <p id="result-count" class="muted" aria-live="polite"></p>
-          <form id="search-form" class="filters">
-            <select id="search-genre" name="genre" aria-label="Genre">
-              <option value="">All genres</option>
-              <option>Shounen</option><option>Shoujo</option><option>Seinen</option><option>Josei</option>
-              <option>Action</option><option>Adventure</option><option>Comedy</option><option>Drama</option>
-              <option>Fantasy</option><option>Horror</option><option>Mystery</option><option>Romance</option>
-              <option>Sci-Fi</option><option>Slice of Life</option><option>Sports</option><option>Supernatural</option>
-            </select>
-            <select id="search-status" name="status" aria-label="Status">
-              <option value="">Any status</option>
-              <option value="ongoing">Ongoing</option><option value="completed">Completed</option><option value="hiatus">Hiatus</option>
-            </select>
-          </form>
+          <h2 id="genres-title">Browse by genre</h2>
+          <a class="view-all" href="#/browse">All manga <span aria-hidden="true">→</span></a>
         </div>
-        <div id="results" class="grid"></div>
-        <div class="pager">
-          <button id="prev-page" class="pill-btn" type="button">Previous</button>
-          <span id="page-info" class="mono"></span>
-          <button id="next-page" class="pill-btn" type="button">Next</button>
-        </div>
+        <div id="home-genres" class="genre-chips"></div>
       </section>
+    </section>
+
+    <!-- Browse: the catalogue and search results, open to everyone -->
+    <section id="page-browse" class="page" hidden>
+      <div class="shelf-head browse-head">
+        <h2 id="all-title">All manga</h2>
+        <p id="result-count" class="muted" aria-live="polite"></p>
+        <div class="browse-tools">
+          <button id="filters-btn" class="pill-btn" type="button" aria-haspopup="dialog"><svg data-icon="filter"></svg><span>Filters</span></button>
+          <form id="browse-filters" class="filters">
+            <select id="filter-genre" name="genre" aria-label="Genre"></select>
+            <select id="filter-status" name="status" aria-label="Status"></select>
+          </form>
+          <div class="view-toggle" role="group" aria-label="View">
+            <button id="view-grid" class="round" type="button" aria-label="Grid view" aria-pressed="true"><svg data-icon="grid"></svg></button>
+            <button id="view-list" class="round" type="button" aria-label="List view" aria-pressed="false"><svg data-icon="list"></svg></button>
+          </div>
+        </div>
+      </div>
+      <div id="results" class="grid"></div>
+      <div id="pager"></div>
     </section>
 
     <!-- Library -->
@@ -192,7 +212,8 @@
         <p class="muted">Browse manga, read chapters, track your progress and talk with other readers.</p>
       </div>
       <nav class="footer-links" aria-label="Footer">
-        <a href="#/">Browse</a>
+        <a href="#/">Home</a>
+        <a href="#/browse">Browse</a>
         <a href="#/library">My library</a>
         <a href="#/chat">Chat</a>
         <a href="https://github.com/BanhKheo/mangahub/blob/main/docs/api.md" target="_blank" rel="noopener">API docs</a>
@@ -215,29 +236,50 @@
     <div class="auth-panel">
       <form method="dialog" class="close-row"><button class="icon-btn" aria-label="Close"><svg data-icon="x"></svg></button></form>
       <h2 id="auth-title">Sign in</h2>
-      <form id="login-form" class="auth-form">
-        <label for="login-username">Email or username</label>
-        <input id="login-username" name="username" autocomplete="username" placeholder="you@example.com" required>
-        <label for="login-password">Password</label>
-        <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="field">
+          <label for="login-username">Email or username</label>
+          <input id="login-username" name="username" autocomplete="username" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+        </div>
         <button class="primary pill-btn" type="submit">Sign in</button>
         <p class="switch">Don’t have an account? <button id="show-register" class="link" type="button">Create one</button></p>
       </form>
-      <form id="register-form" class="auth-form" hidden>
-        <label for="reg-username">Username</label>
-        <input id="reg-username" name="username" autocomplete="username" placeholder="3 to 30 letters, digits or _" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+">
-        <label for="reg-email">Email (optional)</label>
-        <input id="reg-email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
-        <label for="reg-password">Password</label>
-        <input id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" aria-describedby="reg-hint">
-        <p id="reg-hint" class="hint">Use a letter and a digit.</p>
+      <form id="register-form" class="auth-form" novalidate hidden>
+        <div class="field">
+          <label for="reg-username">Username</label>
+          <input id="reg-username" name="username" autocomplete="username" placeholder="3 to 30 letters, digits or _" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+">
+        </div>
+        <div class="field">
+          <label for="reg-email">Email (optional)</label>
+          <input id="reg-email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+        </div>
+        <div class="field">
+          <label for="reg-password">Password</label>
+          <input id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" maxlength="72">
+        </div>
         <button class="primary pill-btn" type="submit">Create account</button>
         <p class="switch">Already have an account? <button id="show-login" class="link" type="button">Sign in</button></p>
       </form>
     </div>
   </dialog>
 
-  <div id="toasts" role="status" aria-live="polite"></div>
+  <dialog id="filter-sheet" class="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-head">
+      <h2 id="sheet-title">Filters</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close filters"><svg data-icon="x"></svg></button></form>
+    </div>
+    <div id="sheet-body"></div>
+    <div class="sheet-actions">
+      <button id="sheet-clear" class="pill-btn" type="button">Clear filters</button>
+      <button id="sheet-done" class="pill-btn primary" type="button">Show results</button>
+    </div>
+  </dialog>
+
+  <div id="toasts" aria-live="polite"></div>
   <script type="module" src="app.js"></script>
 </body>
 </html>

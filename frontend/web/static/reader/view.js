@@ -1,5 +1,9 @@
 import { navigate, paths } from "../routing/router.js";
-import { $, el, toast } from "../ui.js";
+import { busy } from "../ui/busy.js";
+import { $, el } from "../ui/dom.js";
+import { errorState } from "../ui/empty.js";
+import { done, loading } from "../ui/skeleton.js";
+import { toast } from "../ui/toast.js";
 
 const MAX_LIST_PAGES = 10; // how far to page through a chapter list for a shared link
 
@@ -70,14 +74,17 @@ export function bindReader({ api, manga: mangaApi, library }) {
       el("a", { href: "https://mangadex.org/chapter/" + ch.id, target: "_blank", rel: "noopener", text: "Open on MangaDex" }));
     updateNav();
     const pages = $("#reader-pages");
-    pages.replaceChildren(el("p", { class: "empty", text: "Loading pages..." }));
+    loading(pages, "page", 3);
 
     let data;
     try { data = await api.chapter(ch.id); } catch (err) {
-      if (chapters[current] === ch) pages.replaceChildren(el("p", { class: "empty", text: err.message }));
+      if (chapters[current] !== ch) return;
+      done(pages);
+      pages.replaceChildren(errorState("Could not load this chapter", err, () => show(i)));
       return;
     }
     if (chapters[current] !== ch) return; // the reader moved on while this loaded
+    done(pages);
     pages.replaceChildren(...data.pages.map((src, n) => pageImage(src, n)));
   }
 
@@ -114,14 +121,14 @@ export function bindReader({ api, manga: mangaApi, library }) {
 
   for (const b of document.querySelectorAll(".reader-prev")) b.onclick = () => { const i = step(-1); if (i >= 0) go(i); };
   for (const b of document.querySelectorAll(".reader-next")) b.onclick = () => { const i = step(1); if (i >= 0) go(i); };
-  $("#reader-mark").onclick = async () => {
+  $("#reader-mark").onclick = (e) => busy(e.currentTarget, async () => {
     const num = Math.floor(Number(chapters[current].chapter));
     try {
       await library.update(manga.id, { current_chapter: num });
       mine = { ...mine, current_chapter: num };
       toast("Chapter " + num + " saved as read");
     } catch (err) { toast(err.message, "error"); }
-  };
+  });
   document.addEventListener("keydown", (e) => {
     if ($("#page-reader").hidden || e.target.matches("input, select, textarea")) return;
     if (e.key === "ArrowLeft") $(".reader-prev").click();

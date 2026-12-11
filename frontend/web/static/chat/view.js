@@ -1,6 +1,8 @@
 import { chatConnection } from "./socket.js";
 import { navigate, paths } from "../routing/router.js";
-import { $, el, toast } from "../ui.js";
+import { $, el } from "../ui/dom.js";
+import { emptyState } from "../ui/empty.js";
+import { toast } from "../ui/toast.js";
 
 export function bindChat({ session, currentPage }) {
   let selectedRoom = "general";
@@ -28,7 +30,9 @@ export function bindChat({ session, currentPage }) {
         selectedRoom = msg.room;
         setChatState("online");
         $("#chat-room").textContent = "#" + msg.room;
-        $("#chat-log").replaceChildren(...(msg.history || []).map(chatLine));
+        $("#chat-log").replaceChildren(...(msg.history?.length
+          ? msg.history.map(chatLine)
+          : [emptyState({ title: "No messages yet", text: "Say hello to #" + msg.room + "." })]));
         scrollChat();
         connection.users();
         break;
@@ -40,6 +44,7 @@ export function bindChat({ session, currentPage }) {
         toast(msg.message, "error");
         break;
       default:
+        $("#chat-log .empty-state")?.remove();
         $("#chat-log").append(chatLine(msg));
         scrollChat();
         if (msg.type === "system") connection.users();

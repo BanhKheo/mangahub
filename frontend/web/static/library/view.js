@@ -1,18 +1,37 @@
 import { paths } from "../routing/router.js";
-import { $, el, toast } from "../ui.js";
+import { busy } from "../ui/busy.js";
+import { $, el } from "../ui/dom.js";
+import { emptyState, errorState } from "../ui/empty.js";
+import { done, loading } from "../ui/skeleton.js";
+import { toast } from "../ui/toast.js";
 import { chapterText, STATUSES } from "../manga/ui.js";
 
 export function bindLibrary({ library }) {
-  async function loadLibrary() {
+  let seq = 0; // only the newest load may fill the list
+
+  // quiet reloads after a change without showing skeletons again.
+  async function loadLibrary({ quiet = false } = {}) {
     const box = $("#library");
+    const filter = $("#library-filter");
+    const mySeq = ++seq;
+    if (!quiet || !box.childElementCount) loading(box, "lib", 6);
     let data;
     try {
-      data = await library.list($("#library-filter").value);
-    } catch (err) { return toast(err.message, "error"); }
+      data = await library.list(filter.value);
+    } catch (err) {
+      if (mySeq !== seq) return;
+      done(box);
+      box.replaceChildren(errorState("Could not load your library", err, () => loadLibrary()));
+      return;
+    }
+    if (mySeq !== seq) return;
+    done(box);
     if (!data.items.length) {
-      box.replaceChildren(el("p", { class: "empty", text: $("#library-filter").value
-        ? "Nothing on this shelf. Pick another status above to see the rest of your library."
-        : "Your library is empty. Open a title in Browse and choose Add to library." }));
+      box.replaceChildren(filter.value
+        ? emptyState({ title: "Nothing on this shelf", text: "No title in your library has this status.",
+            action: { label: "Show all entries", run: () => { filter.value = ""; loadLibrary(); } } })
+        : emptyState({ title: "Your library is empty", text: "Open a title and choose Bookmark to keep track of it here.",
+            action: { label: "Browse manga", href: "#/" } }));
       return;
     }
     const groups = STATUSES.map(([status, label]) => {
@@ -34,11 +53,13 @@ export function bindLibrary({ library }) {
       try {
         await library.update(e.manga_id, body);
         toast("Saved " + e.manga_title);
-        loadLibrary();
+        await loadLibrary({ quiet: true });
       } catch (err) { toast(err.message, "error"); }
     };
     chapter.onchange = () => save({ current_chapter: Number(chapter.value) });
     rating.onchange = () => save({ rating: Number(rating.value) });
+    const next = el("button", { type: "button", text: "+1 chapter", title: "Mark the next chapter read" });
+    next.onclick = () => busy(next, () => save({ current_chapter: e.current_chapter + 1 }));
     const pct = e.total_chapters > 0 ? Math.min(100, (100 * e.current_chapter) / e.total_chapters) : 0;
     return el("div", { class: "lib-row" },
       el("div", { class: "t-cell" },
@@ -47,11 +68,11 @@ export function bindLibrary({ library }) {
           el("div", { style: "width:" + pct + "%" }))),
       el("span", { class: "ch", text: chapterText(e.current_chapter, e.total_chapters) }),
       chapter,
-      el("button", { text: "+1 chapter", title: "Mark the next chapter read", onclick: () => save({ current_chapter: e.current_chapter + 1 }) }),
+      next,
       rating);
   }
 
-  $("#library-filter").onchange = loadLibrary;
+  $("#library-filter").onchange = () => loadLibrary();
 
   return loadLibrary;
 }

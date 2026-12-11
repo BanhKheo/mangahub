@@ -1,7 +1,12 @@
 import { icon } from "../icons/icons.js";
-import { navigate, paths } from "../routing/router.js";
-import { $, el, toast } from "../ui.js";
-import { chapterText, cover, STATUSES } from "./ui.js";
+import { navigate, paths, setPath } from "../routing/router.js";
+import { busy } from "../ui/busy.js";
+import { confirm } from "../ui/confirm.js";
+import { $, el } from "../ui/dom.js";
+import { emptyState, errorState } from "../ui/empty.js";
+import { done, loading } from "../ui/skeleton.js";
+import { toast } from "../ui/toast.js";
+import { chapterText, cover, mangaRow, STATUSES } from "./ui.js";
 
 export function chapterLabel(ch) {
   return ch.chapter ? "Ch. " + ch.chapter : "Oneshot";
@@ -21,26 +26,60 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
 
   // openManga loads and shows a title. wanted says whether the page still
   // wants it once the request returns (the route may have changed).
-  async function openManga(id, wanted = () => true) {
+  // A different title shows skeletons at once; a refresh of the same title
+  // keeps what is on screen until the new data is in.
+  //
+  // start (from a ?start=1 link: Continue reading, Start reading on Home)
+  // goes on to the next chapter once the chapter list is in. The flag is
+  // dropped from the URL first, so Back from the reader skips this page.
+  let pendingStart = null; // manga id waiting to start reading
+  async function openManga(id, wanted = () => true, { start = false } = {}) {
+    if (start) { pendingStart = id; setPath(paths.manga(id)); }
+    const switched = !m || m.id !== id;
+    if (switched) showLoading();
     let data;
-    try { data = await manga.get(id); } catch (err) { return toast(err.message, "error"); }
+    try { data = await manga.get(id); } catch (err) {
+      if (!wanted()) return;
+      if (!switched) return toast(err.message, "error");
+      return showFailure(err, () => openManga(id, wanted));
+    }
     if (!wanted()) return;
-    const switched = !m || m.id !== data.id;
     m = data;
     showPage();
     document.title = m.title + " · MangaHub";
     renderHead();
     renderAbout();
     if (loadedFor !== m.id + "|" + lang.value) loadChapters(0);
-    else renderChapters();
+    else { renderChapters(); maybeStart(); }
     if (switched) loadRecommended();
+  }
+
+  function showLoading() {
+    m = null;
+    loadedFor = "";
+    showPage();
+    document.title = "MangaHub";
+    $("#ch-count").textContent = "";
+    $("#reader-more").hidden = true;
+    $("#manga-about").replaceChildren();
+    loading($("#manga-head"), "head", 1);
+    loading($("#reader-list"), "row", 8);
+    loading($("#rec-list"), "rec", 4);
+  }
+
+  // A failed load replaces the whole page with one message.
+  function showFailure(err, retry) {
+    for (const id of ["#manga-head", "#reader-list", "#rec-list"]) { done($(id)); $(id).replaceChildren(); }
+    $("#manga-head").replaceChildren(err.status === 404
+      ? emptyState({ title: "Manga not found", text: "This title is not in the catalogue. The link may be wrong or the title was removed.", action: { label: "Browse manga", href: "#/" } })
+      : errorState("Could not load this manga", err, retry));
   }
 
   // ---------- head: cover, tags, title, actions ----------
   function renderHead() {
     const mine = m.my_entry;
     const actions = el("div", { class: "manga-actions" },
-      el("button", { class: "primary pill-btn start", type: "button", onclick: startReading },
+      el("button", { class: "primary pill-btn start", type: "button", onclick: () => startReading() },
         icon("book"), el("span", { text: mine && mine.current_chapter > 0 ? "Continue ch. " + (mine.current_chapter + 1) : "Start reading" })),
       mine
         ? el("span", { class: "in-lib" }, icon("bookmark"), el("span", { text: "In library · " + mine.status.replaceAll("_", " ") }))
@@ -51,12 +90,13 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
         ? el("button", { class: "round", type: "button", "aria-label": "Release next chapter", title: "Release next chapter (admin)", onclick: release }, icon("bolt"))
         : null);
 
+    done($("#manga-head"));
     $("#manga-head").replaceChildren(
       el("div", { class: "manga-cover" }, cover(m)),
       el("div", { class: "manga-info" },
         el("div", { class: "tags" },
-          el("span", { class: "chip status " + m.status, text: m.status }),
-          ...m.genres.map((g) => el("span", { class: "chip", text: g }))),
+          el("a", { class: "chip status " + m.status, href: "#" + paths.browse({ status: m.status }), text: m.status }),
+          ...m.genres.map((g) => el("a", { class: "chip", href: "#" + paths.browse({ genre: g }), text: g }))),
         el("h1", { text: m.title }),
         el("p", { class: "manga-meta" },
           el("span", { text: m.author }),
@@ -83,60 +123,93 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
         el("strong", { text: "Your progress" }),
         el("label", { text: "Last chapter read " }, chapterInput),
         statusSelect,
-        el("button", { class: "primary pill-btn", type: "button", text: "Save", onclick: async () => {
+        el("button", { class: "primary pill-btn", type: "button", text: "Save", onclick: (e) => busy(e.currentTarget, async () => {
           try {
             await library.update(m.id, { current_chapter: Number(chapterInput.value), status: statusSelect.value });
             toast("Progress saved and synced");
-            openManga(m.id);
+            await openManga(m.id);
           } catch (err) { toast(err.message, "error"); }
-        } }),
-        el("button", { class: "pill-btn ghost", type: "button", text: "Remove from library", onclick: async () => {
-          try { await library.remove(m.id); toast("Removed from library"); openManga(m.id); } catch (err) { toast(err.message, "error"); }
-        } })));
+        }) }),
+        el("button", { class: "pill-btn danger", type: "button", text: "Remove from library", onclick: (e) => removeFromLibrary(e.currentTarget) })));
     }
     $("#manga-about").replaceChildren(...parts);
     // Hide "Show more" when the text already fits in the clamp.
     requestAnimationFrame(() => { more.hidden = desc.scrollHeight <= desc.clientHeight + 1; });
   }
 
-  function bookmark() {
-    requireLogin("Sign in to add " + m.title + " to your library.", async () => {
-      try { await library.add(m.id, "plan_to_read"); toast("Added to your library"); } catch (err) { toast(err.message, "error"); }
-      openManga(m.id);
+  // Removing asks first (C-27), then offers Undo (C-23), which puts the
+  // entry back with its status, progress and rating.
+  async function removeFromLibrary(button) {
+    const title = m.title, id = m.id, entry = { ...m.my_entry };
+    const ok = await confirm({
+      title: "Remove " + title + " from your library?",
+      text: "Your progress (" + chapterText(entry.current_chapter, entry.total_chapters) + ") and rating are removed too.",
+      confirmLabel: "Remove", danger: true,
+    });
+    if (!ok) return;
+    await busy(button, async () => {
+      try { await library.remove(id); } catch (err) { return toast(err.message, "error"); }
+      toast("Removed " + title + " from your library", "", { action: { label: "Undo", run: () => restore(id, entry) } });
+      await openManga(id);
     });
   }
 
-  async function release() {
+  async function restore(id, entry) {
     try {
-      const r = await manga.release(m.id);
-      toast(r.title + " chapter " + r.total_chapters + " released; followers notified over UDP");
-      openManga(m.id);
+      await library.add(id, entry.status);
+      await library.update(id, { current_chapter: entry.current_chapter, status: entry.status, rating: entry.rating || 0 });
+      toast("Put back in your library");
     } catch (err) { toast(err.message, "error"); }
+    if (m?.id === id) openManga(id);
+  }
+
+  function bookmark(e) {
+    const button = e.currentTarget;
+    requireLogin("Sign in to add " + m.title + " to your library.", () => busy(button, async () => {
+      try { await library.add(m.id, "plan_to_read"); toast("Added to your library"); } catch (err) { toast(err.message, "error"); }
+      await openManga(m.id);
+    }));
+  }
+
+  function release(e) {
+    return busy(e.currentTarget, async () => {
+      try {
+        const r = await manga.release(m.id);
+        toast(r.title + " chapter " + r.total_chapters + " released; followers notified over UDP");
+        await openManga(m.id);
+      } catch (err) { toast(err.message, "error"); }
+    });
   }
 
   // ---------- chapters ----------
   async function loadChapters(offset) {
     const list = $("#reader-list");
     const forId = m.id + "|" + lang.value;
+    const more = $("#reader-more");
     if (offset === 0) {
       chapters = [];
       total = 0;
       loadedFor = "";
       $("#ch-count").textContent = "";
-      list.replaceChildren(el("p", { class: "empty", text: "Loading chapters from MangaDex..." }));
+      more.hidden = true;
+      loading(list, "row", 8);
     }
-    $("#reader-more").hidden = true;
+    const stale = () => !m || forId !== m.id + "|" + lang.value;
     let data;
     try {
-      data = await reader.chapters(m.id, lang.value, offset);
+      data = await (offset === 0 ? reader.chapters(m.id, lang.value, offset) : busy(more, () => reader.chapters(m.id, lang.value, offset)));
     } catch (err) {
-      if (forId !== m.id + "|" + lang.value) return;
-      list.replaceChildren(el("p", { class: "empty", text: err.status === 404
-        ? m.title + " is not on MangaDex, so its chapters cannot be read here."
-        : err.message }));
+      if (stale()) return;
+      if (offset === 0) pendingStart = null;
+      if (offset > 0) return toast(err.message, "error", { action: { label: "Try again", run: () => loadChapters(offset) } });
+      done(list);
+      list.replaceChildren(err.status === 404
+        ? emptyState({ title: "Not on MangaDex", text: m.title + " is not on MangaDex, so its chapters cannot be read here." })
+        : errorState("MangaDex did not answer", err, () => loadChapters(0)));
       return;
     }
-    if (forId !== m.id + "|" + lang.value) return; // the page moved on while this loaded
+    if (stale()) return; // the page moved on while this loaded
+    done(list);
     loadedFor = forId;
     const page = data.chapters;
     total = page.total;
@@ -144,6 +217,7 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
     $("#reader-more").onclick = () => loadChapters(page.offset + page.limit);
     $("#reader-more").dataset.end = String(page.offset + page.limit >= total);
     renderChapters();
+    maybeStart();
   }
 
   function renderChapters() {
@@ -152,8 +226,8 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
     $("#reader-more").hidden = !chapters.length || $("#reader-more").dataset.end === "true";
     if (!loadedFor) return;
     if (!chapters.length) {
-      list.replaceChildren(el("p", { class: "empty", text: "MangaDex has no " + lang.selectedOptions[0].text +
-        " chapters for this title. Licensed series are often removed from MangaDex. Try another language." }));
+      list.replaceChildren(emptyState({ title: "No " + lang.selectedOptions[0].text + " chapters",
+        text: "MangaDex has none for this title. Licensed series are often removed from MangaDex. Try another language." }));
       return;
     }
     const find = $("#ch-find").value.trim();
@@ -162,7 +236,8 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
     if (newestFirst) rows.reverse();
     list.replaceChildren(...(rows.length
       ? rows.map(([ch, i]) => chapterRow(ch, i))
-      : [el("p", { class: "empty", text: "No loaded chapter starts with " + find + "." })]));
+      : [emptyState({ title: "No chapter " + find, text: "No loaded chapter starts with " + find + ".",
+          action: { label: "Clear search", run: () => { $("#ch-find").value = ""; renderChapters(); } } })]));
   }
 
   function chapterRow(ch) {
@@ -181,11 +256,17 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
   }
 
   // The reader route asks a guest to sign in, naming the chapter.
-  function openChapter(i) {
-    navigate(paths.read(m.id, chapters[i].id));
+  function openChapter(i, opts) {
+    navigate(paths.read(m.id, chapters[i].id), opts);
   }
 
-  function startReading() {
+  function maybeStart() {
+    if (pendingStart !== m?.id || !loadedFor) return;
+    pendingStart = null;
+    startReading({ replace: true });
+  }
+
+  function startReading(opts) {
     const readable = (ch) => !ch.external_url;
     const next = m.my_entry ? m.my_entry.current_chapter + 1 : 0;
     let i = chapters.findIndex((ch) => readable(ch) && Number(ch.chapter) >= next);
@@ -194,25 +275,24 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
       toast(chapters.length ? "These chapters are only on the official site." : "No chapters to read in this language.", "error");
       return;
     }
-    openChapter(i);
+    openChapter(i, opts);
   }
 
   // ---------- recommended: other titles in the first genre ----------
   async function loadRecommended() {
     const box = $("#rec-list");
     const forId = m.id;
-    box.replaceChildren();
+    if (!box.hasAttribute("aria-busy")) loading(box, "rec", 4);
     try {
       const data = await manga.search({ genre: m.genres[0] || "", limit: 8, offset: 0 });
-      if (forId !== m.id) return;
+      if (forId !== m?.id) return;
+      done(box);
       const items = data.items.filter((x) => x.id !== m.id).slice(0, 6);
-      box.replaceChildren(...items.map((x) =>
-        el("a", { class: "rec", href: "#" + paths.manga(x.id) },
-          el("span", { class: "rec-cover" }, cover(x)),
-          el("span", { class: "rec-text" },
-            el("span", { class: "rec-title", text: x.title }),
-            el("span", { class: "rec-sub mono", text: (x.genres[0] || "Manga") + " · Ch. " + (x.total_chapters || "?") })))));
-    } catch { /* recommendations are optional */ }
+      box.replaceChildren(...items.map((x) => mangaRow(x)));
+    } catch {
+      // Recommendations are optional: a failure leaves the side column empty.
+      if (forId === m?.id) { done(box); box.replaceChildren(); }
+    }
   }
 
   lang.onchange = () => {
