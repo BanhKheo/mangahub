@@ -52,16 +52,17 @@ JSON object) and used as the default next time.
 | Setting | Options | Default |
 |---------|---------|---------|
 | Reading mode | Long strip · Single page · Double page | Long strip |
-| Direction (page modes) | Left to right · Right to left | Right to left for manga, left to right for others |
+| Direction (page modes) | Auto · Left to right · Right to left | Auto |
 | Fit | Fit width · Fit height · Original | Fit width |
 | Max width (long strip) | 600 / 820 / 1000 / full | 820 |
 | Page gap (long strip) | 0 / 8px | 0 |
 | Background | Dark · Black · Light | Dark |
 | Header | Auto-hide · Always shown | Auto-hide |
 
-The direction default comes from MangaDex's original language: `ja` means
-right to left. **[needs backend]**: the chapter API must return
-`original_language`. Until then the default is left to right.
+Auto reads MangaDex's original language from the chapter list
+(`original_language`): `ja` means right to left, anything else (or
+unknown) left to right. In right to left, the ← key and a tap on the left
+third turn to the next page.
 
 ### R-2 Page modes
 - **Single page:** one image, fitted to the viewport. Click the left or

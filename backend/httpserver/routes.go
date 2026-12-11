@@ -27,10 +27,13 @@ func (s *APIServer) routes() {
 	reader.Register(r.Group("/reader"), s.core.Manga, s.mangadex, access.Require, s.log)
 
 	r.GET("/ws/chat", gin.WrapH(s.chatHandler()))
+	r.GET("/ws/notify", gin.WrapH(s.notifier))
 	r.GET("/chat/history", access.Require, s.chatHistory)
 
 	static, _ := fs.Sub(web.Files, "static")
-	r.StaticFS("/ui", http.FS(static))
+	ui := staticUI(static)
+	r.GET("/ui/*filepath", ui)
+	r.HEAD("/ui/*filepath", ui)
 	r.GET("/", func(c *gin.Context) { c.Redirect(http.StatusFound, "/ui/") })
 	r.NoRoute(func(c *gin.Context) {
 		httpx.Fail(c, http.StatusNotFound, "no route for "+c.Request.Method+" "+c.Request.URL.Path)

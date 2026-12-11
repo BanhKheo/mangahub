@@ -66,7 +66,8 @@ func (h *handler) cover(c *gin.Context) {
 	c.Data(http.StatusOK, ctype, data)
 }
 
-// GET /reader/manga/:id/chapters?lang=en&offset=0
+// GET /reader/manga/:id/chapters?lang=en&offset=0, with the title's
+// original_language.
 func (h *handler) chapters(c *gin.Context) {
 	lang := c.DefaultQuery("lang", "en")
 	if !languages[lang] {
@@ -87,7 +88,12 @@ func (h *handler) chapters(c *gin.Context) {
 		h.fail(c, err, "no chapters found on MangaDex")
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"mangadex_id": e.MangaDexID, "chapters": page})
+	c.JSON(http.StatusOK, gin.H{
+		"mangadex_id": e.MangaDexID,
+		// R-1: the reader's default direction ("ja" reads right to left)
+		"original_language": h.mangadex.OriginalLanguage(c.Request.Context(), c.Param("id"), e),
+		"chapters":          page,
+	})
 }
 
 // GET /reader/chapters/:chapter: the page image URLs of one chapter.

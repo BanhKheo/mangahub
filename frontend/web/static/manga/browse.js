@@ -1,30 +1,49 @@
-import { navigate, paths } from "../routing/router.js";
+import { aborted } from "../api/http.js";
+import { navigate, paths, routeSignal } from "../routing/router.js";
 import { $, el } from "../ui/dom.js";
 import { emptyState, errorState } from "../ui/empty.js";
 import { pager } from "../ui/pager.js";
 import { done, loading } from "../ui/skeleton.js";
 import { CATALOGUE_STATUSES, GENRES } from "./genres.js";
 import { card, mangaRow } from "./ui.js";
+import { LETTERS, MAX_GENRES, SORTS, heading, parseBrowse } from "./filters.js";
 
 const PAGE_SIZE = 24;
 const VIEW_KEY = "mh_browse_view";
 
 // Browse (P-2): the whole catalogue or search results, at
-// #/browse?q=&genre=&status=&page=&view=. Everything is in the URL (P-2a),
-// so refresh, Back and a shared link keep the filters.
+// #/browse?q=&genre=&status=&sort=&letter=&page=&view=. Everything is in
+// the URL (P-2a), so refresh, Back and a shared link keep the filters.
 export function bindBrowse({ manga }) {
   let shown = null;     // key of the results on screen (filters + page)
   let items = [];       // the results on screen, kept for a view switch
   let total = 0;
   let seq = 0;          // only the newest search may fill the grid
-  let filters = { q: "", genre: "", status: "", page: 1, view: "grid" };
+  let filters = { q: "", genres: [], status: "", sort: "", letter: "", page: 1, view: "grid" };
 
-  // Fill the selects from the shared lists.
-  $("#filter-genre").replaceChildren(el("option", { value: "", text: "All genres" }), ...GENRES.map((g) => el("option", { value: g, text: g })));
+  // Fill the controls from the shared lists.
+  $("#genre-options").append(...GENRES.map((g) => el("label", { class: "genre-option" },
+    el("input", { type: "checkbox", name: "genre", value: g }), el("span", { text: g }))));
   $("#filter-status").replaceChildren(el("option", { value: "", text: "Any status" }), ...CATALOGUE_STATUSES.map(([v, t]) => el("option", { value: v, text: t })));
+  $("#filter-sort").replaceChildren(...SORTS.map(([v, t]) => el("option", { value: v, text: t })));
 
   // A filter change is a new URL (a new history entry) on page 1.
-  $("#browse-filters").onchange = () => go({ ...filters, genre: $("#filter-genre").value, status: $("#filter-status").value, page: 1 });
+  $("#browse-filters").onchange = () => {
+    const genres = [...document.querySelectorAll("#genre-options input:checked")].map((i) => i.value);
+    if (genres.length > MAX_GENRES) {
+      // The API takes five; undo the sixth tick.
+      for (const i of document.querySelectorAll("#genre-options input")) i.checked = filters.genres.includes(i.value);
+      return;
+    }
+    go({ ...filters, genres, status: $("#filter-status").value, sort: $("#filter-sort").value, page: 1 });
+  };
+
+  // The genre list is a disclosure; Escape or a click outside closes it.
+  const pick = $("#genre-pick");
+  document.addEventListener("pointerdown", (e) => { if (pick.open && !pick.contains(e.target)) pick.open = false; });
+  pick.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && pick.open) { e.stopPropagation(); pick.open = false; $("#genre-summary").focus(); }
+  });
   $("#browse-filters").onsubmit = (e) => e.preventDefault();
   for (const v of ["grid", "list"]) {
     $("#view-" + v).onclick = () => {
@@ -34,7 +53,10 @@ export function bindBrowse({ manga }) {
   }
 
   // The grid is the default view, so it is left out of the URL.
-  const urlOf = (f) => paths.browse({ ...f, view: f.view === "grid" ? "" : f.view });
+  const urlOf = (f) => paths.browse({
+    q: f.q, genre: (f.genres || []).join(","), status: f.status, sort: f.sort, letter: f.letter,
+    page: f.page, view: f.view === "grid" ? "" : f.view,
+  });
   function go(next, opts) {
     navigate(urlOf(next), opts);
   }
@@ -59,17 +81,20 @@ export function bindBrowse({ manga }) {
     if (view !== "list" && view !== "grid") {
       try { view = localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid"; } catch { view = "grid"; }
     }
-    filters = { q: (query.q || "").trim(), genre: query.genre || "", status: query.status || "", page: Math.max(1, Math.floor(Number(query.page)) || 1), view };
-    $("#filter-genre").value = filters.genre;
+    filters = { ...parseBrowse(query), view };
+    for (const i of document.querySelectorAll("#genre-options input")) i.checked = filters.genres.includes(i.value);
+    $("#genre-summary").textContent = filters.genres.length ? "Genres (" + filters.genres.length + ")" : "All genres";
     $("#filter-status").value = filters.status;
+    $("#filter-sort").value = filters.sort;
     $("#search-q").value = filters.q;
     for (const v of ["grid", "list"]) $("#view-" + v).setAttribute("aria-pressed", String(v === view));
-    const active = (filters.genre ? 1 : 0) + (filters.status ? 1 : 0);
+    const active = filters.genres.length + (filters.status ? 1 : 0);
     $("#filters-btn span").textContent = active ? "Filters (" + active + ")" : "Filters";
     $("#all-title").textContent = heading(filters);
     document.title = heading(filters) + " · MangaHub";
+    renderLetters();
 
-    const key = JSON.stringify([filters.q, filters.genre, filters.status, filters.page]);
+    const key = JSON.stringify([filters.q, filters.genres, filters.status, filters.sort, filters.letter, filters.page]);
     if (shown === key) { render(); return; }
     return search(key);
   }
@@ -84,10 +109,14 @@ export function bindBrowse({ manga }) {
     $("#pager").replaceChildren();
     let data;
     try {
-      data = await manga.search({ q: f.q, genre: f.genre, status: f.status, limit: PAGE_SIZE, offset: (f.page - 1) * PAGE_SIZE });
+      data = await manga.search({
+        q: f.q, genre: f.genres.join(","), status: f.status, sort: f.sort,
+        starts_with: f.letter.toLowerCase(), limit: PAGE_SIZE, offset: (f.page - 1) * PAGE_SIZE,
+      }, { signal: routeSignal() });
     } catch (err) {
       if (my !== seq) return;
       shown = null;
+      if (aborted(err)) return; // the route changed; the next visit searches again
       done(box);
       $("#result-count").textContent = "";
       box.replaceChildren(errorState("Could not load manga", err, () => search(key)));
@@ -106,10 +135,10 @@ export function bindBrowse({ manga }) {
     const f = filters;
     box.className = f.view === "list" ? "result-list" : "grid";
     if (!items.length) {
-      const filtered = f.q || f.genre || f.status;
+      const filtered = f.q || f.genres.length || f.status || f.letter;
       box.replaceChildren(emptyState({
         title: f.page > 1 ? "No page " + f.page : "No manga match these filters",
-        text: filtered ? "Clear the genre or status, or search a shorter part of the title." : "The catalogue is empty.",
+        text: filtered ? "Pick fewer genres, clear the status or letter, or search a shorter part of the title." : "The catalogue is empty.",
         action: filtered ? { label: "Clear filters", href: "#" + urlOf({ view: f.view }) } : null,
       }));
     } else {
@@ -123,12 +152,17 @@ export function bindBrowse({ manga }) {
     }));
   }
 
-  return { show };
-}
+  // P-2d: links, so each letter is a URL; the current one is marked.
+  function renderLetters() {
+    const f = filters;
+    const link = (letter, text, label) => el("a", {
+      href: "#" + urlOf({ ...f, letter, page: 1 }), text, "aria-label": label,
+      ...(f.letter === letter ? { "aria-current": "true" } : {}),
+    });
+    $("#letters").replaceChildren(
+      link("", "All", "All titles"),
+      ...LETTERS.map((l) => link(l, l, l === "#" ? "Titles starting with a digit or symbol" : "Titles starting with " + l)));
+  }
 
-function heading({ q, genre, status }) {
-  if (q) return "Results for “" + q + "”";
-  const st = status ? status.charAt(0).toUpperCase() + status.slice(1) + " " : "";
-  if (genre) return st + genre + " manga";
-  return status ? st + "manga" : "All manga";
+  return { show };
 }

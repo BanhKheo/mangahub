@@ -136,8 +136,9 @@ Planned:
 | LCP on Home (local) | ≤ 1.5 s | The first spotlight cover is `fetchpriority="high"`, not lazy |
 | CLS | ≤ 0.05 | Covers keep their aspect ratio; skeletons have the real sizes |
 
-- **A-12** Add `Cache-Control` for `/ui` static files in the Go server
-  (short max-age with ETag) **[backend change, small]**.
+- **A-12** `/ui` static files carry an ETag and answer `304` to
+  `If-None-Match`. HTML, CSS and JS use `no-cache` (always revalidate, so a
+  deploy shows at once); fonts and icon files use `max-age=86400`.
 - **A-13** Images: covers are lazy below the fold, use
   `decoding="async"`, and are already 256px wide from the proxy.
 - **A-14** Long chapter lists (C-36): render rows in chunks of 100 with
@@ -154,6 +155,8 @@ Planned:
   4. Reader: next chapter, then progress is saved.
   5. Chat: send a message and see it come back.
   6. 390px width: no horizontal scroll on any page.
+  7. Browse: several genres, sort and letter are read from the URL.
+  8. An admin release reaches a follower's bell.
 - **A-16 Unit tests** for pure functions (router matching, chapter sort and
   filter, progress rules) with `node --test`. No browser is needed.
 - **A-17 Lint by hand:** before each commit, the browser console must show

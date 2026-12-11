@@ -27,7 +27,7 @@ screen.
 
 ```
 ┌ header ───────────────────────────────────────────────────────────┐
-│ ┌ Spotlight (featured, auto-advance off, arrows) ────────────────┐ │
+│ ┌ Spotlight (featured, auto-advance 7 s, pause, arrows) ─────────┐ │
 │ │  big blurred cover bg │ cover │ status · genres                 │ │
 │ │                       │       │ TITLE                            │ │
 │ │                       │       │ 2-line description               │ │
@@ -45,15 +45,23 @@ screen.
 ```
 
 - **Spotlight:** 5 titles. Until the backend can rank them, take the 5
-  ongoing titles with the most chapters. It does not auto-advance (calmer,
-  and easier to access). Arrows and dots move it. On phones it becomes a
-  single card with the cover on top.
+  ongoing titles with the most chapters. It advances every 7 seconds (asked
+  for in phase 7; the first draft had no auto-advance). A Pause button
+  stops it, and it also holds while the pointer is over it, while focus is
+  inside it, while it is off screen and while the tab is hidden. With
+  reduced motion it starts paused. Arrows, dots, ← → keys and a swipe
+  move it; only those manual moves are announced to screen readers. On
+  phones it becomes a single card with the cover on top.
+- **Ongoing series:** every ongoing title, most chapters first, in one row
+  that scrolls sideways: arrow buttons (off at either end), mouse drag
+  (the click that ends a drag does not open a card), and ← → keys when the
+  row has focus.
 - **Continue reading:** the member's library entries with status
   `reading`, newest first. Each shows "Ch. N" as the next chapter. The
   section is hidden for guests and when the list is empty.
-- **Recently released:** needs a `GET /manga?sort=updated` or a
-  `GET /releases` endpoint. The data exists, because releases are already
-  broadcast over UDP and chat.
+- **Recently released:** `GET /manga?sort=updated`, keeping only titles
+  whose `updated_at` is later than `added_at`. The section stays hidden
+  until an admin releases a chapter.
 - **Browse by genre:** chips linking to `#/browse?genre=X`.
 
 ## P-2 Browse / search results (Current: the Browse tab)

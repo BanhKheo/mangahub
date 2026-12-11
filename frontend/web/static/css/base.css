@@ -45,7 +45,8 @@ button:disabled { opacity: .4; cursor: default; }
 .pill-btn.ghost { background: none; border-color: transparent; }
 .pill-btn.ghost:hover:not(:disabled) { background: var(--surface); }
 .round {
-  width: 40px; min-height: 40px; height: 40px; padding: 0;
+  /* A-11: touch targets are at least 44x44px */
+  width: 44px; min-height: 44px; height: 44px; padding: 0;
   display: grid; place-items: center; border-radius: 50%;
 }
 .round svg { width: 18px; height: 18px; }
@@ -116,6 +117,9 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 /* ---------- page frame ---------- */
 main { max-width: var(--page-max); margin: 0 auto; padding: 28px var(--gutter) 80px; }
 main:focus { outline: none; } /* focused by the skip link only */
+/* A-6: a heading or page focused by script after a route change */
+[tabindex="-1"]:focus:not(:focus-visible),
+:is(h1, h2, .page)[tabindex="-1"]:focus { outline: none; }
 .page-head { display: flex; align-items: baseline; gap: var(--sp-2) var(--gutter); flex-wrap: wrap; margin-bottom: var(--gutter); }
 .page-head h2 { font-size: var(--fs-heading); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }
 .toolbar { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-5); }

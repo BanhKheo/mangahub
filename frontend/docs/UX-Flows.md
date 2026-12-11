@@ -29,7 +29,8 @@ Planned:
   on Browse.
 - **F-3 Expiry warning.** The token's `expires_at` is known. Five minutes
   before it expires, show a toast with "Stay signed in", which calls
-  `/auth/me` or re-logs in **[needs a refresh endpoint in the backend]**.
+  `POST /auth/refresh` and stores the new token. The toast stays until the
+  token expires.
 
 ## 2. Routing
 
@@ -83,9 +84,10 @@ Admin opens a manga → ⚡ Release → toast "Chapter 45 released; followers
 notified over UDP" → followers' CLI clients get the UDP notice, and the chat
 shows a system line.
 - **F-5 Web notification bell.** Members see a bell in the header with
-  unread releases for titles in their library. They come from chat system
-  messages today. A dedicated WebSocket message type is
-  **[needs backend]**.
+  unread releases for titles in their library. They come over
+  `/ws/notify` as `{"type":"release",...}`. A release also shows a toast
+  with "Open". The last 30 notices are kept per user in `localStorage`;
+  opening the bell marks them read.
 
 ## 4. Loading, empty and error states
 

@@ -10,6 +10,13 @@ const routes = [];
 let fallback = () => {};
 let shown = null;             // { path, key } of the route on screen
 const scrolls = new Map();    // history entry key -> scrollY when it was left
+let controller = new AbortController(); // cancels the requests of the route on screen (A-5)
+
+// routeSignal is aborted as soon as another route runs. A page passes it to
+// the requests it makes for this URL, so leaving the page cancels them.
+export function routeSignal() {
+  return controller.signal;
+}
 
 export function route(pattern, handler) {
   const names = [];
@@ -60,6 +67,8 @@ function parse() {
 // and can be called again to re-render the current route (after a login).
 export async function resolve() {
   if (shown) scrolls.set(shown.key, window.scrollY);
+  controller.abort();
+  controller = new AbortController();
   let key = history.state?.mhKey;
   if (!key) {
     key = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -68,19 +77,25 @@ export async function resolve() {
   const { path, query } = parse();
   shown = { path, key };
 
-  let run = () => fallback(path, query);
+  const found = match(path);
+  const run = found ? () => found.handler(found.params, query) : () => fallback(path, query);
+  try { await run(); } catch (err) { console.error(err); }
+  if (shown.key === key) window.scrollTo(0, scrolls.get(key) ?? 0);
+}
+
+// match finds the route for path: { handler, params } or null. A malformed
+// %-escape counts as no match.
+export function match(path) {
   for (const r of routes) {
     const m = r.re.exec(path);
     if (!m) continue;
     try {
       const params = {};
       r.names.forEach((name, i) => { if (m[i + 1] != null) params[name] = decodeURIComponent(m[i + 1]); });
-      run = () => r.handler(params, query);
-    } catch { /* a malformed %-escape: treat as not found */ }
-    break;
+      return { handler: r.handler, params };
+    } catch { return null; }
   }
-  try { await run(); } catch (err) { console.error(err); }
-  if (shown.key === key) window.scrollTo(0, scrolls.get(key) ?? 0);
+  return null;
 }
 
 export function start() {
@@ -99,6 +114,12 @@ export const paths = {
   },
   // manga with start opens the title and goes straight to the next chapter.
   manga: (id, { start = false } = {}) => "/manga/" + encodeURIComponent(id) + (start ? "?start=1" : ""),
+  // library takes { tab, sort, view }; the defaults are left out.
+  library: (opts = {}) => {
+    const defaults = { tab: "", sort: "updated", view: "grid" };
+    const qs = new URLSearchParams(Object.entries(opts).filter(([k, v]) => v && v !== defaults[k]));
+    return "/library" + (qs.size ? "?" + qs : "");
+  },
   read: (mangaId, chapterId) => "/read/" + encodeURIComponent(mangaId) + "/" + encodeURIComponent(chapterId),
   chat: (room) => "/chat" + (room ? "/" + encodeURIComponent(room) : ""),
 };

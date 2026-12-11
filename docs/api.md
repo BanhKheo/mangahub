@@ -32,11 +32,25 @@ username may be an email) → `200`, same body as register.
 
 **GET /auth/me** 🔒 → `{"user": {"id": 2, "username": "alice", "role": "user"}, "expires_at": 1790960000}`
 
+**POST /auth/refresh** 🔒 → `200`, same body as login: a new token for the
+same user, with a fresh expiry. The old token stays valid until it expires.
+
 ### Manga
 
-**GET /manga?q=&genre=&status=&limit=20&offset=0** — search title, author or
-id; filter by genre (`Shounen`, `Romance`, ...) and status (`ongoing`,
-`completed`, `hiatus`, `cancelled`). `limit` ≤ 100.
+**GET /manga?q=&genre=&status=&starts_with=&sort=&limit=20&offset=0** — search
+title, author or id; filter by genre (`Shounen`, `Romance`, ...) and status
+(`ongoing`, `completed`, `hiatus`, `cancelled`). `limit` ≤ 100.
+
+- `genre` may be repeated or comma separated (`genre=Action,Fantasy`); a
+  title must have every genre given (AND), at most 5.
+- `starts_with` is one letter `a`–`z`, or `#` for titles that start with
+  anything else.
+- `sort` is `title` (the default), `chapters` (most first), `updated` (last
+  release first) or `added` (newest first).
+- With a token, each item carries `my_entry` when it is in your library.
+
+Each manga has `added_at` and `updated_at` (Unix seconds). `updated_at`
+moves on each release.
 
 ```json
 {"items": [{"id": "one-piece", "title": "One Piece", "author": "Oda Eiichiro",
@@ -49,8 +63,13 @@ id; filter by genre (`Shounen`, `Romance`, ...) and status (`ongoing`,
 **GET /manga/:id** — one manga. With a token, `my_entry` holds your library
 entry for it (absent if it is not in your library).
 
+**GET /manga/:id/related?limit=6&offset=0** — titles that share genres with
+this one, most shared first, then most chapters. With a token, titles in
+your library are left out. Same body as `GET /manga`.
+
 **POST /manga/:id/release** 🔒 admin — adds one chapter, notifies followers
-over UDP and announces it in the chat. Returns the updated manga.
+over UDP and on `/ws/notify`, and announces it in the chat. Returns the
+updated manga.
 
 ### Reader (covers and chapters from MangaDex)
 
@@ -71,13 +90,16 @@ no match (the web UI then draws a placeholder).
 **GET /reader/manga/:id/chapters?lang=en&offset=0** — chapters in reading
 order, 100 per page. `lang` is `en` or `vi`. Pornographic chapters are left
 out. Officially licensed chapters have `pages: 0` and an `external_url` to
-the publisher's site.
+the publisher's site. `original_language` (for example `ja`, `ko`, `zh`)
+is the title's language on MangaDex; the web reader uses it to pick the
+reading direction.
 
 ```json
 {"mangadex_id": "a77742b1-befd-49a4-bff5-1ad4e6b0ef7b",
  "chapters": {"items": [{"id": "73af4d8d-...", "chapter": "1", "volume": "1",
                          "title": "A Dog and a Chainsaw", "pages": 53, "group": "Mangastream"}],
-              "total": 108, "limit": 100, "offset": 0}}
+              "total": 108, "limit": 100, "offset": 0},
+ "original_language": "ja"}
 ```
 
 **GET /reader/chapters/:chapter** → the page URLs of one chapter:
@@ -116,16 +138,37 @@ header `X-Mangahub-Client: <name>` labels the source (`http:<name>`).
 
 **DELETE /users/library/:manga_id** 🔒 → `204`
 
+**GET /users/history?limit=50** 🔒 → `{"items": [...]}`, the chapters you
+opened, newest first. The server keeps the last 50.
+
+```json
+{"items": [{"manga_id": "berserk", "manga_title": "Berserk", "cover_url": "...",
+            "chapter_id": "73af4d8d-...", "chapter": "3", "read_at": 1790960000}]}
+```
+
+**POST /users/history** 🔒 — `{"manga_id": "berserk", "chapter_id": "73af4d8d-...", "chapter": "3"}`
+→ `201` entry. Opening a chapter again moves it to the top.
+
+**DELETE /users/history** 🔒 → `204`
+
 ### Chat and health
 
 **GET /ws/chat** — WebSocket upgrade, see [protocols.md](protocols.md#websocket-chat).
+
+**GET /ws/notify** — WebSocket for release notices. Send
+`{"type": "auth", "token": "..."}` first; the server answers `{"type": "ready"}`.
+Then, when a title in your library gets a chapter:
+`{"type": "release", "manga_id": "one-piece", "manga_title": "One Piece", "chapter": 1161, "timestamp": 1790960000}`.
+A bad token gets `{"type": "error", "message": "..."}`, then a close with code 1008.
 
 **GET /chat/history?room=general** 🔒 → `{"room": "general", "messages": [...]}` (last 50, kept in memory).
 
 **GET /health** → `200 {"status": "ok", "http": "ok", "core": "ok", "chat_users": 2, "time": ...}`,
 or `503` with `"status": "degraded", "core": "unavailable"`.
 
-**GET /ui/** — the web UI.
+**GET /ui/** — the web UI. Files carry an `ETag`, and `If-None-Match`
+gets `304`. Fonts and icon files (not `icons/icons.js`) are cached for a day; HTML, CSS and JS use
+`Cache-Control: no-cache`, so the browser checks the ETag each time.
 
 ### curl example
 
@@ -140,16 +183,19 @@ curl -s -X PUT localhost:8080/users/progress -H "Authorization: Bearer $TOKEN" \
 
 The schemas are grouped by feature under [proto/](../proto). Send the token as
 metadata `authorization: Bearer <token>`. Public methods: `Register`, `Login`,
-`SearchManga`, `GetManga` and the health service.
+`SearchManga`, `GetManga`, `RelatedManga` and the health service.
 
 | Service | Method | Notes |
 |---------|--------|-------|
 | [AuthService](../proto/auth.proto) | `Register(RegisterRequest) → AuthResponse` | |
 | | `Login(LoginRequest) → AuthResponse` | username or email |
-| [MangaService](../proto/manga.proto) | `SearchManga(SearchMangaRequest) → SearchMangaResponse` | query, genre, status, limit, offset |
+| | `Refresh(RefreshRequest) → AuthResponse` | new token for the caller |
+| [MangaService](../proto/manga.proto) | `SearchManga(SearchMangaRequest) → SearchMangaResponse` | query, genre(s), status, starts_with, sort, limit, offset |
 | | `GetManga(GetMangaRequest) → Manga` | |
+| | `RelatedManga(RelatedMangaRequest) → SearchMangaResponse` | shared genres; a token hides your library |
 | | `ReleaseChapter(ReleaseChapterRequest) → Manga` | admin |
 | [LibraryService](../proto/library.proto) | `GetLibrary`, `AddToLibrary`, `UpdateProgress`, `RemoveFromLibrary` | caller's own library |
+| | `GetHistory`, `RecordHistory`, `ClearHistory` | caller's reading history, last 50 |
 | [EventService](../proto/events.proto) | `Subscribe(SubscribeRequest) → stream Event` | server-side streaming; `service` or `admin` role; `after_seq` replays missed events |
 | grpc.health.v1.Health | `Check` | |
 

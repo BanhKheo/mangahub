@@ -28,3 +28,23 @@ type listResponse struct {
 	Items []Entry `json:"items"`
 	Total int     `json:"total"`
 }
+
+type recordHistoryRequest struct {
+	MangaID   string `json:"manga_id"`
+	ChapterID string `json:"chapter_id"`
+	Chapter   string `json:"chapter"`
+}
+
+// HistoryEntry is one chapter in the reading history.
+type HistoryEntry struct {
+	MangaID    string `json:"manga_id"`
+	MangaTitle string `json:"manga_title"`
+	CoverURL   string `json:"cover_url,omitempty"`
+	ChapterID  string `json:"chapter_id"`
+	Chapter    string `json:"chapter"`
+	ReadAt     int64  `json:"read_at"` // Unix seconds
+}
+
+type historyResponse struct {
+	Items []HistoryEntry `json:"items"`
+}

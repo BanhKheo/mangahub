@@ -21,6 +21,13 @@ test-report.txt
 *.db-shm
 *.db-journal
 
+# Node (Playwright smoke tests in frontend/web/e2e)
+node_modules/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # Secrets and local environment
 .env
 .env.*

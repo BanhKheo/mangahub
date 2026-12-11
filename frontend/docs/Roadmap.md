@@ -94,9 +94,23 @@ Size: **S** ≈ under half a day, **M** ≈ 1 day, **L** ≈ 2–3 days.
 | P-8, S-4 | Settings page, light theme | M | The theme follows the system until changed |
 | P-9 | Not-found page | S | Bad routes and unknown ids show it |
 
+## Phase 7: backend links, home motion
+
+Every row of the table below is done, end to end: gRPC core, HTTP API, CLI
+and web UI. Two home page changes were asked for with it.
+
+| ID | Item | Size | Done when |
+|----|------|------|-----------|
+| Backend dependencies | All ten API changes below | L | `go test ./...` passes; the web UI uses each change |
+| P-1 | Ongoing series row scrolls: arrows, drag, keys | S | Arrows turn off at the ends; a drag does not open a card |
+| P-1 | Spotlight advances by itself (7 s), with Pause | S | It holds on hover, focus, hidden tab and reduced motion |
+| A-15 | Two more smoke scenarios | S | Browse filters from the URL; a release reaches the bell |
+
 ## Backend dependencies
 
-These UI items wait for API changes. Each is small on the server side, but
+Done in phase 7. The table stays as a record of what each UI item needed.
+
+These UI items waited for API changes. Each is small on the server side, but
 it must be agreed first because the Go API, the gRPC contract and the CLI
 may all change.
 

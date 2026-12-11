@@ -4,9 +4,10 @@ import { paths } from "../routing/router.js";
 import { $, el } from "../ui/dom.js";
 import { popover } from "../ui/popover.js";
 
-// The header's menus: Genres (C-2), the account menu (C-1) and, on phones,
-// the search toggle and the drawer that holds the tabs (C-4).
-export function bindHeader({ session, login, logout }) {
+// The header's menus: Genres (C-2), the notification bell (F-5), the
+// account menu (C-1) and, on phones, the search toggle and the drawer that
+// holds the tabs (C-4).
+export function bindHeader({ session, login, logout, bell }) {
   const genreLinks = () => GENRES.map((g) => el("a", { class: "genre-link", href: "#" + paths.browse({ genre: g }), text: g }));
 
   // ---------- genres (C-2) ----------
@@ -36,7 +37,7 @@ export function bindHeader({ session, login, logout }) {
   });
 
   function renderDrawer() {
-    const tabs = [["#/", "Home"], ["#/browse", "Browse"], ["#/library", "My library"], ["#/chat", "Chat"]];
+    const tabs = [["#/", "Home"], ["#/browse", "Browse"], ["#/library", "My library"], ["#/chat", "Chat"], ["#/settings", "Settings"]];
     const current = location.hash || "#/";
     drawer.replaceChildren(
       el("div", { class: "drawer-head" },
@@ -75,9 +76,10 @@ export function bindHeader({ session, login, logout }) {
         role === "admin" ? el("span", { class: "pill", text: "admin" }) : null),
       el("a", { class: "menu-item", href: "#/library", text: "My library" }),
       el("a", { class: "menu-item", href: "#/chat", text: "Chat" }),
+      el("a", { class: "menu-item", href: "#/settings", text: "Settings" }),
       el("hr"),
       el("button", { class: "menu-item danger-text", type: "button", "data-close": "", text: "Log out", onclick: logout }));
-    who.replaceChildren(el("div", { class: "menu-wrap" }, button, panel));
+    who.replaceChildren(bell.node(), el("div", { class: "menu-wrap" }, button, panel));
     account = popover(button, panel, { onOpen: () => panel.querySelector(".menu-item")?.focus() });
   }
 
@@ -85,6 +87,7 @@ export function bindHeader({ session, login, logout }) {
   function close() {
     genres.close();
     account?.close();
+    bell.close();
     if (drawer.open) drawer.close();
     topbar.classList.remove("search-open");
     searchToggle.setAttribute("aria-expanded", "false");

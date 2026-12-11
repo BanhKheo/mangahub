@@ -11,6 +11,8 @@ type mangaJSON struct {
 	TotalChapters int32          `json:"total_chapters"`
 	Description   string         `json:"description"`
 	CoverURL      string         `json:"cover_url,omitempty"`
+	AddedAt       int64          `json:"added_at,omitempty"`   // Unix seconds
+	UpdatedAt     int64          `json:"updated_at,omitempty"` // last chapter release, Unix seconds
 	MyEntry       *library.Entry `json:"my_entry,omitempty"` // the caller's library entry, when logged in
 }
 

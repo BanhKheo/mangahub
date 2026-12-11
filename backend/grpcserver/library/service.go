@@ -23,13 +23,14 @@ import (
 type Service struct {
 	pb.UnimplementedLibraryServiceServer
 	library *user.Library
+	history *user.History
 	manga   *manga.Repository
 	broker  *events.Broker
 	log     *slog.Logger
 }
 
-func New(library *user.Library, catalog *manga.Repository, broker *events.Broker, log *slog.Logger) *Service {
-	return &Service{library: library, manga: catalog, broker: broker, log: log}
+func New(library *user.Library, history *user.History, catalog *manga.Repository, broker *events.Broker, log *slog.Logger) *Service {
+	return &Service{library: library, history: history, manga: catalog, broker: broker, log: log}
 }
 
 // GetLibrary lists the caller's reading list, optionally one status only.

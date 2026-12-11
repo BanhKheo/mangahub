@@ -72,7 +72,11 @@ type Client struct {
 type titleEntry struct {
 	MangaDexID string
 	CoverFile  string
-	at         time.Time
+	// OriginalLanguage is MangaDex's code, e.g. "ja", "ko", "zh"; langKnown
+	// tells an unknown language from one not asked for yet.
+	OriginalLanguage string
+	langKnown        bool
+	at               time.Time
 }
 
 type homeEntry struct {
@@ -160,8 +164,9 @@ func (c *Client) search(ctx context.Context, title string) (titleEntry, error) {
 		Data []struct {
 			ID         string `json:"id"`
 			Attributes struct {
-				Title     map[string]string   `json:"title"`
-				AltTitles []map[string]string `json:"altTitles"`
+				Title            map[string]string   `json:"title"`
+				AltTitles        []map[string]string `json:"altTitles"`
+				OriginalLanguage string              `json:"originalLanguage"`
 			} `json:"attributes"`
 			Relationships []struct {
 				Type       string `json:"type"`
@@ -199,13 +204,37 @@ found:
 		}
 	}
 	d := res.Data[best]
-	e := titleEntry{MangaDexID: d.ID, at: time.Now()}
+	e := titleEntry{MangaDexID: d.ID, OriginalLanguage: d.Attributes.OriginalLanguage, langKnown: true, at: time.Now()}
 	for _, r := range d.Relationships {
 		if r.Type == "cover_art" {
 			e.CoverFile = r.Attributes.FileName
 		}
 	}
 	return e, nil
+}
+
+// OriginalLanguage returns the language a title was first published in,
+// asking MangaDex once per title when the search did not already say. It
+// returns "" when MangaDex cannot be reached; the next call tries again.
+func (c *Client) OriginalLanguage(ctx context.Context, id string, e titleEntry) string {
+	if e.langKnown {
+		return e.OriginalLanguage
+	}
+	var res struct {
+		Data struct {
+			Attributes struct {
+				OriginalLanguage string `json:"originalLanguage"`
+			} `json:"attributes"`
+		} `json:"data"`
+	}
+	if err := c.getJSON(ctx, "/manga/"+url.PathEscape(e.MangaDexID), &res); err != nil {
+		return ""
+	}
+	e.OriginalLanguage, e.langKnown = res.Data.Attributes.OriginalLanguage, true
+	c.mu.Lock()
+	c.titles[id] = e
+	c.mu.Unlock()
+	return e.OriginalLanguage
 }
 
 // Chapters lists a manga's chapters in one language, in reading order.
