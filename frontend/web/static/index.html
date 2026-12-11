@@ -6,35 +6,38 @@
   <title>MangaHub</title>
   <meta name="description" content="Browse manga, read chapters, track your progress and talk with other readers.">
   <meta name="theme-color" content="#12151c">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='2' width='28' height='28' rx='3' fill='white' stroke='%23111' stroke-width='3'/%3E%3Cpath d='M2 14h17M19 2v28' stroke='%23111' stroke-width='3'/%3E%3Crect x='22' y='17' width='5' height='10' fill='%231a4be0'/%3E%3C/svg%3E">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..500&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
 
   <header class="topbar">
     <div class="topbar-in">
-      <a class="brand" href="#" id="brand">
-        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="2" width="28" height="28" rx="6"/><path d="M2 14h17M19 2v28"/><rect class="fill" x="22" y="17" width="5" height="10"/></svg>
+      <a class="brand" href="#/">
+        <svg class="brand-mark" data-icon="brand"></svg>
         <span>MangaHub</span>
       </a>
       <div class="search-pill" role="search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+        <svg data-icon="search"></svg>
         <input id="search-q" name="q" form="search-form" type="search" placeholder="Search manga or author" aria-label="Search manga or author">
       </div>
       <nav id="tabs" aria-label="Sections">
-        <button data-page="browse" class="active">Browse</button>
-        <button data-page="library">My library</button>
-        <button data-page="chat">Chat</button>
+        <a href="#/" data-page="browse">Browse</a>
+        <a href="#/library" data-page="library">My library</a>
+        <a href="#/chat" data-page="chat">Chat</a>
       </nav>
       <div id="who"></div>
     </div>
   </header>
 
-  <main id="main">
+  <main id="main" tabindex="-1">
     <!-- Browse: open to everyone -->
     <section id="page-browse" class="page">
       <section class="shelf" aria-labelledby="ongoing-title">
@@ -42,10 +45,10 @@
           <h2 id="ongoing-title">Ongoing series</h2>
           <div class="shelf-arrows">
             <button id="row-prev" class="round" type="button" aria-label="Scroll ongoing series left">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              <svg data-icon="chevron-left"></svg>
             </button>
             <button id="row-next" class="round" type="button" aria-label="Scroll ongoing series right">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              <svg data-icon="chevron-right"></svg>
             </button>
           </div>
         </div>
@@ -97,9 +100,9 @@
 
     <!-- Manga: one title's page, open to everyone -->
     <section id="page-manga" class="page" hidden>
-      <button id="manga-back" class="back" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>Home</span>
-      </button>
+      <a id="manga-back" class="back" href="#/">
+        <svg data-icon="chevron-left"></svg><span>Home</span>
+      </a>
       <div class="manga-layout">
         <div class="manga-main">
           <div id="manga-head" class="manga-head"></div>
@@ -109,7 +112,7 @@
             <h2 id="chapters-title">Chapters</h2>
             <div class="ch-tools">
               <label class="select-pill">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                <svg data-icon="globe"></svg>
                 <select id="reader-lang" aria-label="Chapter language">
                   <option value="en">English</option>
                   <option value="vi">Tiếng Việt</option>
@@ -118,11 +121,11 @@
               <span id="ch-count" class="muted"></span>
               <span class="spacer"></span>
               <label class="find-pill">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+                <svg data-icon="search"></svg>
                 <input id="ch-find" type="search" inputmode="decimal" placeholder="Chapter no." aria-label="Find chapter number">
               </label>
               <button id="ch-sort" class="round" type="button" aria-label="Newest first">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
+                <svg data-icon="sort"></svg>
               </button>
             </div>
             <div id="reader-list" class="ch-list"></div>
@@ -140,9 +143,9 @@
     <!-- Reader: one chapter's pages from MangaDex -->
     <section id="page-reader" class="page" hidden>
       <div class="reader-nav">
-        <button id="reader-back" class="back" type="button">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span id="reader-title"></span>
-        </button>
+        <a id="reader-back" class="back" href="#/">
+          <svg data-icon="chevron-left"></svg><span id="reader-title"></span>
+        </a>
         <h3 id="reader-chapter-name"></h3>
         <span class="spacer"></span>
         <button class="reader-prev pill-btn" type="button">Previous chapter</button>
@@ -179,6 +182,28 @@
     </section>
   </main>
 
+  <footer class="site-footer">
+    <div class="footer-in">
+      <div class="footer-about">
+        <a class="brand" href="#/">
+          <svg class="brand-mark" data-icon="brand"></svg>
+          <span>MangaHub</span>
+        </a>
+        <p class="muted">Browse manga, read chapters, track your progress and talk with other readers.</p>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="#/">Browse</a>
+        <a href="#/library">My library</a>
+        <a href="#/chat">Chat</a>
+        <a href="https://github.com/BanhKheo/mangahub/blob/main/docs/api.md" target="_blank" rel="noopener">API docs</a>
+      </nav>
+      <p class="footer-credit">
+        Chapters and covers are provided by <a href="https://mangadex.org" target="_blank" rel="noopener">MangaDex</a>
+        and its scanlation groups. MangaHub is a university project and hosts no images.
+      </p>
+    </div>
+  </footer>
+
   <dialog id="auth" aria-labelledby="auth-title">
     <div class="auth-art">
       <div id="auth-collage" class="collage" aria-hidden="true"></div>
@@ -188,7 +213,7 @@
       </div>
     </div>
     <div class="auth-panel">
-      <form method="dialog" class="close-row"><button class="icon-btn" aria-label="Close">&times;</button></form>
+      <form method="dialog" class="close-row"><button class="icon-btn" aria-label="Close"><svg data-icon="x"></svg></button></form>
       <h2 id="auth-title">Sign in</h2>
       <form id="login-form" class="auth-form">
         <label for="login-username">Email or username</label>

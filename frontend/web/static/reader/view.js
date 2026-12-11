@@ -1,10 +1,14 @@
+import { navigate, paths } from "../routing/router.js";
 import { $, el, toast } from "../ui.js";
 
-// The reader page: one chapter's pages. The chapter list lives on the manga
-// page, which hands over the loaded chapters so Previous / Next work.
+const MAX_LIST_PAGES = 10; // how far to page through a chapter list for a shared link
+
+// The reader page: one chapter's pages, at #/read/:mangaId/:chapterId. It
+// reuses the chapter list the manga page loaded, so Previous / Next work; a
+// shared link loads the list itself.
 // Pages come from MangaDex through the API server, and every chapter credits
 // its scanlation group and MangaDex.
-export function bindReader({ api, library, onBack }) {
+export function bindReader({ api, manga: mangaApi, library }) {
   let manga = null;    // the MangaHub manga being read
   let mine = null;     // the user's library entry for it, if any
   let chapters = [];   // the manga page's loaded chapters, in reading order
@@ -16,17 +20,50 @@ export function bindReader({ api, library, onBack }) {
     return s;
   }
 
-  function open(m, entry, list, i) {
+  const indexOf = (chapterId) => chapters.findIndex((c) => c.id === chapterId);
+
+  // prepare makes sure the reader holds manga id and a chapter list with
+  // chapterId in it. It reports whether the chapter was found.
+  async function prepare(id, chapterId, { lang, loaded }) {
+    if (manga?.id === id && indexOf(chapterId) >= 0) return true;
+    const m = await mangaApi.get(id);
+    let list = loaded;
+    if (!list.some((c) => c.id === chapterId)) list = await findList(id, lang, chapterId);
+    if (!list) return false;
     manga = m;
-    mine = entry || null;
+    mine = m.my_entry || null;
     chapters = list;
     $("#reader-title").textContent = m.title;
-    openChapter(i);
+    $("#reader-back").href = "#" + paths.manga(m.id);
+    return true;
   }
 
-  async function openChapter(i) {
+  // findList pages through the chapter list until chapterId turns up.
+  async function findList(id, lang, chapterId) {
+    let list = [];
+    for (let n = 0, offset = 0; n < MAX_LIST_PAGES; n++) {
+      const page = (await api.chapters(id, lang, offset)).chapters;
+      list = list.concat(page.items);
+      if (page.items.some((c) => c.id === chapterId)) return list;
+      offset = page.offset + page.limit;
+      if (offset >= page.total) break;
+    }
+    return null;
+  }
+
+  // Previous / Next replace the history entry, so Back leaves the reader.
+  function go(i) {
+    navigate(paths.read(manga.id, chapters[i].id), { replace: true });
+  }
+
+  function openChapter(chapterId) {
+    show(indexOf(chapterId));
+  }
+
+  async function show(i) {
     current = i;
     const ch = chapters[i];
+    document.title = label(ch) + " · " + manga.title + " · MangaHub";
     $("#reader-chapter-name").textContent = label(ch) + (ch.title ? ": " + ch.title : "");
     $("#reader-credit").replaceChildren(
       "Translated by " + (ch.group || "an unknown group") + ". Hosted on MangaDex. ",
@@ -34,14 +71,13 @@ export function bindReader({ api, library, onBack }) {
     updateNav();
     const pages = $("#reader-pages");
     pages.replaceChildren(el("p", { class: "empty", text: "Loading pages..." }));
-    window.scrollTo({ top: 0 });
 
     let data;
     try { data = await api.chapter(ch.id); } catch (err) {
-      if (current === i) pages.replaceChildren(el("p", { class: "empty", text: err.message }));
+      if (chapters[current] === ch) pages.replaceChildren(el("p", { class: "empty", text: err.message }));
       return;
     }
-    if (current !== i) return; // the reader moved on while this loaded
+    if (chapters[current] !== ch) return; // the reader moved on while this loaded
     pages.replaceChildren(...data.pages.map((src, n) => pageImage(src, n)));
   }
 
@@ -76,9 +112,8 @@ export function bindReader({ api, library, onBack }) {
     mark.textContent = "Mark chapter " + num + " as read";
   }
 
-  for (const b of document.querySelectorAll(".reader-prev")) b.onclick = () => { const i = step(-1); if (i >= 0) openChapter(i); };
-  for (const b of document.querySelectorAll(".reader-next")) b.onclick = () => { const i = step(1); if (i >= 0) openChapter(i); };
-  $("#reader-back").onclick = () => onBack();
+  for (const b of document.querySelectorAll(".reader-prev")) b.onclick = () => { const i = step(-1); if (i >= 0) go(i); };
+  for (const b of document.querySelectorAll(".reader-next")) b.onclick = () => { const i = step(1); if (i >= 0) go(i); };
   $("#reader-mark").onclick = async () => {
     const num = Math.floor(Number(chapters[current].chapter));
     try {
@@ -93,5 +128,5 @@ export function bindReader({ api, library, onBack }) {
     if (e.key === "ArrowRight") $(".reader-next").click();
   });
 
-  return { open, chapters: api.chapters };
+  return { prepare, openChapter };
 }

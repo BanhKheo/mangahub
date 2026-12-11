@@ -1,7 +1,8 @@
+import { paths } from "../routing/router.js";
 import { $, el, toast } from "../ui.js";
 import { chapterText, STATUSES } from "../manga/ui.js";
 
-export function bindLibrary({ library, openManga }) {
+export function bindLibrary({ library }) {
   async function loadLibrary() {
     const box = $("#library");
     let data;
@@ -41,7 +42,7 @@ export function bindLibrary({ library, openManga }) {
     const pct = e.total_chapters > 0 ? Math.min(100, (100 * e.current_chapter) / e.total_chapters) : 0;
     return el("div", { class: "lib-row" },
       el("div", { class: "t-cell" },
-        el("button", { class: "t", type: "button", text: e.manga_title, onclick: () => openManga(e.manga_id) }),
+        el("a", { class: "t", href: "#" + paths.manga(e.manga_id), text: e.manga_title }),
         el("div", { class: "bar", role: "progressbar", "aria-label": e.manga_title + " progress", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(pct) },
           el("div", { style: "width:" + pct + "%" }))),
       el("span", { class: "ch", text: chapterText(e.current_chapter, e.total_chapters) }),

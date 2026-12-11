@@ -1,4 +1,5 @@
 import { chatConnection } from "./socket.js";
+import { navigate, paths } from "../routing/router.js";
 import { $, el, toast } from "../ui.js";
 
 export function bindChat({ session, currentPage }) {
@@ -72,7 +73,7 @@ export function bindChat({ session, currentPage }) {
     input.value = "";
   };
 
-  $("#chat-general").onclick = () => open("general");
+  $("#chat-general").onclick = () => navigate(paths.chat("general"));
 
   return { open, close: connection.close };
 }

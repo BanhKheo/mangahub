@@ -1,0 +1,100 @@
+/*
+  MangaHub — a dark reading room.
+  Layout patterns follow common manga-catalogue sites (search in the header,
+  a scrolling shelf, a cover grid with a badge and the chapter count above the
+  title). Colours and type are MangaHub's own: night navy, cover art as the
+  colour, one blue for actions. Type: Geist and Geist Mono (dealt by
+  taste-skill, see Claude/README.md).
+
+  The CSS is four files, loaded in this order:
+    tokens.css      every value with a name (this file); the only place for colour literals
+    base.css        reset, type, focus, buttons, inputs, page frame
+    components.css  header, footer, shelves, chips, cards, dialogs, toasts
+    pages.css       layout for one page each: library, manga, reader, chat
+
+  Breakpoints (S-9). Media queries cannot read custom properties, so the
+  widths are written out in each query. Use only these four:
+    sm   max-width: 480px    phone: one column, header icons only
+    md   max-width: 760px    large phone / small tablet: dialogs stack
+    lg   max-width: 1000px   tablet: the manga page side column moves below
+    xl   wider than 1000px   desktop (no query)
+*/
+:root {
+  /* ---------- colour ---------- */
+  --bg: #12151c;
+  --bg-2: #171b24;            /* header, dialogs */
+  --surface: #1e2330;         /* inputs, cards, empty covers */
+  --raised: #272d3c;          /* hover */
+  --ink: #e8ebf1;
+  --ink-2: #c3c9d6;           /* secondary bright text, descriptions */
+  --ink-3: #6c7488;           /* chapters already read */
+  --muted: #98a0b3;
+  --line: #2b3242;
+  --accent: #4d7fff;
+  --accent-ink: #ffffff;      /* text on the accent */
+  --accent-soft: #1d2a4d;     /* selected or "in library" backgrounds */
+  --accent-ink-soft: #b9cbff; /* text on --accent-soft */
+  --ok: #4cc38a;
+  --ok-ink: #8be3b6;          /* --ok as text on dark overlays */
+  --warn: #e8a849;
+  --warn-ink: #ffd08a;
+  --danger: #ff6b5e;
+  --danger-ink: #ffb4ab;
+  --tone: #343b4d;            /* placeholder screentone */
+  --scrim: #0b0d13;           /* overlays: cover badges, dialog backdrop, art fade */
+  --shadow-ink: #000000;
+
+  /* status scale (S-2): one colour per catalogue status, used by badges,
+     chips and pills; --st-*-ink is the same hue as text on a dark overlay */
+  --st-ongoing: var(--ok);
+  --st-completed: var(--accent);
+  --st-hiatus: var(--warn);
+  --st-cancelled: var(--danger);
+  --st-ongoing-ink: var(--ok-ink);
+  --st-completed-ink: var(--accent-ink-soft);
+  --st-hiatus-ink: var(--warn-ink);
+  --st-cancelled-ink: var(--danger-ink);
+
+  /* ---------- type (S-5) ---------- */
+  --font-text: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+  --fs-display: clamp(28px, 4vw, 42px);
+  --fs-heading: clamp(var(--fs-xl), 3vw, var(--fs-2xl)); /* page and shelf h2 */
+  /* the big first letter on placeholder covers, by cover size */
+  --fs-glyph-sm: 22px;
+  --fs-glyph-md: 40px;
+  --fs-glyph: 52px;
+  --fs-glyph-lg: 64px;
+
+  /* ---------- spacing (S-8) ---------- */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 64px;
+  --page-max: 1240px;
+  --gutter: 20px;
+
+  /* ---------- shape, elevation, motion ---------- */
+  --r-cover: 8px;
+  --r-ctl: 10px;
+  --r-box: 14px;
+  --r-dialog: 16px;
+  --r-pill: 999px;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --shadow: 0 18px 50px color-mix(in srgb, var(--shadow-ink) 45%, transparent);
+  color-scheme: dark;
+}
+
+@media (max-width: 760px) {
+  :root { --gutter: 16px; }
+}

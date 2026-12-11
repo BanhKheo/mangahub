@@ -1,0 +1,97 @@
+// A small hash router (A-1, F-4). Routes look like "/manga/:id" or
+// "/chat/:room?". Hash URLs need no rewrite rule on the Go server, which
+// serves one index.html at /ui/.
+//
+// Scroll: each history entry gets a key in history.state. A new entry starts
+// at the top; going Back or Forward to an entry puts the scroll back where
+// it was.
+
+const routes = [];
+let fallback = () => {};
+let shown = null;             // { path, key } of the route on screen
+const scrolls = new Map();    // history entry key -> scrollY when it was left
+
+export function route(pattern, handler) {
+  const names = [];
+  const source = pattern.split("/").filter(Boolean).map((part) => {
+    if (!part.startsWith(":")) return "/" + part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const optional = part.endsWith("?");
+    names.push(part.slice(1, optional ? -1 : undefined));
+    return optional ? "(?:/([^/]+))?" : "/([^/]+)";
+  }).join("");
+  routes.push({ re: new RegExp("^" + source + "/?$"), names, handler });
+}
+
+// notFound handles a hash no route matches.
+export function notFound(handler) {
+  fallback = handler;
+}
+
+// navigate goes to path ("/manga/12"). replace swaps the current history
+// entry instead of adding one.
+export function navigate(path, { replace = false } = {}) {
+  if (location.hash === "#" + path) return resolve();
+  if (replace) location.replace("#" + path);
+  else location.hash = path;
+}
+
+// setPath changes the URL without running a route, for example to put back
+// the previous URL when a guest cancels the sign-in a member route asked for.
+export function setPath(path) {
+  history.replaceState(history.state, "", "#" + path);
+  if (shown) shown.path = path;
+}
+
+export function currentPath() {
+  return parse().path;
+}
+
+function parse() {
+  const raw = location.hash.slice(1) || "/";
+  const q = raw.indexOf("?");
+  const path = q < 0 ? raw : raw.slice(0, q);
+  return {
+    path: path.startsWith("/") ? path : "/" + path,
+    query: Object.fromEntries(new URLSearchParams(q < 0 ? "" : raw.slice(q + 1))),
+  };
+}
+
+// resolve runs the route for the current hash. It runs on every hash change
+// and can be called again to re-render the current route (after a login).
+export async function resolve() {
+  if (shown) scrolls.set(shown.key, window.scrollY);
+  let key = history.state?.mhKey;
+  if (!key) {
+    key = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    history.replaceState({ ...history.state, mhKey: key }, "");
+  }
+  const { path, query } = parse();
+  shown = { path, key };
+
+  let run = () => fallback(path, query);
+  for (const r of routes) {
+    const m = r.re.exec(path);
+    if (!m) continue;
+    try {
+      const params = {};
+      r.names.forEach((name, i) => { if (m[i + 1] != null) params[name] = decodeURIComponent(m[i + 1]); });
+      run = () => r.handler(params, query);
+    } catch { /* a malformed %-escape: treat as not found */ }
+    break;
+  }
+  try { await run(); } catch (err) { console.error(err); }
+  if (shown.key === key) window.scrollTo(0, scrolls.get(key) ?? 0);
+}
+
+export function start() {
+  history.scrollRestoration = "manual";
+  window.addEventListener("hashchange", resolve);
+  return resolve();
+}
+
+// Paths for links, so pages do not build URLs by hand.
+export const paths = {
+  manga: (id) => "/manga/" + encodeURIComponent(id),
+  read: (mangaId, chapterId) => "/read/" + encodeURIComponent(mangaId) + "/" + encodeURIComponent(chapterId),
+  chat: (room) => "/chat" + (room ? "/" + encodeURIComponent(room) : ""),
+};

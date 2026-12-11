@@ -1,28 +1,16 @@
+import { icon } from "../icons/icons.js";
+import { navigate, paths } from "../routing/router.js";
 import { $, el, toast } from "../ui.js";
 import { chapterText, cover, STATUSES } from "./ui.js";
 
-const icon = (d) => {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = d; // fixed path data written here, never user text
-  return svg;
-};
-const ICONS = {
-  book: '<path d="M4 5a2 2 0 0 1 2-2h5v17H6a2 2 0 0 0-2 2z"/><path d="M20 5a2 2 0 0 0-2-2h-5v17h5a2 2 0 0 1 2 2z"/>',
-  bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
-  chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
-  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
-};
-
-function chapterLabel(ch) {
+export function chapterLabel(ch) {
   return ch.chapter ? "Ch. " + ch.chapter : "Oneshot";
 }
 
 // The manga page. Anyone can open it and see the chapter list; reading,
 // the library and chat ask a guest to log in first and then carry on
-// (requireLogin), so nobody has to find the button again.
-export function bindMangaDetail({ manga, library, session, requireLogin, discuss, read, reader, showPage }) {
+// (requireLogin, or the reader route), so nobody has to find the button again.
+export function bindMangaDetail({ manga, library, session, requireLogin, discuss, reader, showPage }) {
   let m = null;          // the manga on screen
   let chapters = [];     // loaded chapters, in reading order
   let total = 0;
@@ -31,13 +19,16 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
   const lang = $("#reader-lang");
   try { lang.value = localStorage.getItem("mh_reader_lang") || "en"; } catch { /* storage blocked */ }
 
-  async function openManga(id) {
+  // openManga loads and shows a title. wanted says whether the page still
+  // wants it once the request returns (the route may have changed).
+  async function openManga(id, wanted = () => true) {
     let data;
     try { data = await manga.get(id); } catch (err) { return toast(err.message, "error"); }
+    if (!wanted()) return;
     const switched = !m || m.id !== data.id;
     m = data;
     showPage();
-    if (switched) window.scrollTo({ top: 0 });
+    document.title = m.title + " · MangaHub";
     renderHead();
     renderAbout();
     if (loadedFor !== m.id + "|" + lang.value) loadChapters(0);
@@ -50,14 +41,14 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
     const mine = m.my_entry;
     const actions = el("div", { class: "manga-actions" },
       el("button", { class: "primary pill-btn start", type: "button", onclick: startReading },
-        icon(ICONS.book), el("span", { text: mine && mine.current_chapter > 0 ? "Continue ch. " + (mine.current_chapter + 1) : "Start reading" })),
+        icon("book"), el("span", { text: mine && mine.current_chapter > 0 ? "Continue ch. " + (mine.current_chapter + 1) : "Start reading" })),
       mine
-        ? el("span", { class: "in-lib" }, icon(ICONS.bookmark), el("span", { text: "In library · " + mine.status.replaceAll("_", " ") }))
-        : el("button", { class: "pill-btn", type: "button", onclick: bookmark }, icon(ICONS.bookmark), el("span", { text: "Bookmark" })),
+        ? el("span", { class: "in-lib" }, icon("bookmark"), el("span", { text: "In library · " + mine.status.replaceAll("_", " ") }))
+        : el("button", { class: "pill-btn", type: "button", onclick: bookmark }, icon("bookmark"), el("span", { text: "Bookmark" })),
       el("button", { class: "round", type: "button", "aria-label": "Discuss " + m.title + " in chat", title: "Discuss in chat", onclick: () =>
-        requireLogin("Sign in to chat about " + m.title + ".", () => discuss(m.id)) }, icon(ICONS.chat)),
+        requireLogin("Sign in to chat about " + m.title + ".", () => discuss(m.id)) }, icon("chat")),
       session.user && session.user.role === "admin" && m.status !== "completed"
-        ? el("button", { class: "round", type: "button", "aria-label": "Release next chapter", title: "Release next chapter (admin)", onclick: release }, icon(ICONS.bolt))
+        ? el("button", { class: "round", type: "button", "aria-label": "Release next chapter", title: "Release next chapter (admin)", onclick: release }, icon("bolt"))
         : null);
 
     $("#manga-head").replaceChildren(
@@ -174,7 +165,7 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
       : [el("p", { class: "empty", text: "No loaded chapter starts with " + find + "." })]));
   }
 
-  function chapterRow(ch, i) {
+  function chapterRow(ch) {
     const done = m.my_entry && Number(ch.chapter) <= m.my_entry.current_chapter;
     const text = el("span", { class: "ch-text" },
       el("span", { class: "ch-name", text: chapterLabel(ch) }),
@@ -185,17 +176,13 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
       return el("a", { class: "ch-row", href: ch.external_url, target: "_blank", rel: "noopener" },
         text, el("span", { class: "ch-group official", text: "Official site" }));
     }
-    return el("button", { class: "ch-row" + (done ? " read" : ""), type: "button", onclick: () => openChapter(i) },
+    return el("a", { class: "ch-row" + (done ? " read" : ""), href: "#" + paths.read(m.id, ch.id) },
       text, el("span", { class: "ch-group", text: ch.group || "Unknown group" }));
   }
 
+  // The reader route asks a guest to sign in, naming the chapter.
   function openChapter(i) {
-    const ch = chapters[i];
-    requireLogin("Sign in to read " + m.title + " " + chapterLabel(ch).toLowerCase() + ".", async () => {
-      // After a login the library entry may exist now; fetch it again.
-      if (!m.my_entry) m = await manga.get(m.id).catch(() => m);
-      read(m, m.my_entry, chapters, i);
-    });
+    navigate(paths.read(m.id, chapters[i].id));
   }
 
   function startReading() {
@@ -220,7 +207,7 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
       if (forId !== m.id) return;
       const items = data.items.filter((x) => x.id !== m.id).slice(0, 6);
       box.replaceChildren(...items.map((x) =>
-        el("button", { class: "rec", type: "button", onclick: () => openManga(x.id) },
+        el("a", { class: "rec", href: "#" + paths.manga(x.id) },
           el("span", { class: "rec-cover" }, cover(x)),
           el("span", { class: "rec-text" },
             el("span", { class: "rec-title", text: x.title }),
@@ -240,5 +227,12 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
     renderChapters();
   };
 
-  return { open: openManga, refresh: () => m && openManga(m.id), current: () => m };
+  return {
+    open: openManga,
+    current: () => m,
+    // chaptersOf gives the loaded chapter list if it belongs to manga id.
+    chaptersOf: (id) => (loadedFor.startsWith(id + "|") ? chapters : []),
+    lang: () => lang.value,
+    langName: () => lang.selectedOptions[0].text,
+  };
 }

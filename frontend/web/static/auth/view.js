@@ -9,6 +9,7 @@ const DEFAULT_REASON = "Sign in to keep your library, reading progress and chat 
 export function bindAuth({ auth, onLogin, covers }) {
   const dialog = $("#auth");
   let pending = null; // what to do after a successful login
+  let cancel = null;  // what to do if the dialog closes without a login
   let collage = false;
 
   function toggle(login) {
@@ -35,21 +36,26 @@ export function bindAuth({ auth, onLogin, covers }) {
     } catch { collage = false; }
   }
 
-  function open({ reason = "", register = false, then = null } = {}) {
+  function open({ reason = "", register = false, then = null, cancel: onCancel = null } = {}) {
     pending = then;
+    cancel = onCancel;
     $("#auth-reason").textContent = reason || DEFAULT_REASON;
     toggle(!register);
     fillCollage();
     if (!dialog.open) dialog.showModal();
     (register ? $("#reg-username") : $("#login-username")).focus();
   }
-  dialog.addEventListener("close", () => { pending = null; });
+  dialog.addEventListener("close", () => {
+    const undo = cancel;
+    pending = cancel = null;
+    if (undo) undo();
+  });
   // A click on the backdrop (outside the dialog box) closes it.
   dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
 
   async function finish(result, message) {
     const next = pending;
-    pending = null;
+    pending = cancel = null;
     dialog.close();
     onLogin(result);
     toast(message);

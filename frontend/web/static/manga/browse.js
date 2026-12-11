@@ -1,11 +1,13 @@
+import { paths } from "../routing/router.js";
 import { $, el, formData, toast } from "../ui.js";
 import { cover } from "./ui.js";
 
 const PAGE_SIZE = 24;
 
 // A manga card: cover with its status badge, then chapter count, title, author.
-export function card(m, openManga) {
-  return el("button", { class: "manga", type: "button", onclick: () => openManga(m.id) },
+// It is a link, so middle-click and "open in new tab" work.
+export function card(m) {
+  return el("a", { class: "manga", href: "#" + paths.manga(m.id) },
     el("span", { class: "frame" }, cover(m), el("span", { class: "badge " + m.status, text: m.status })),
     el("span", { class: "meta" },
       el("span", { class: "ch mono", text: m.total_chapters ? "Ch. " + m.total_chapters : "Ch. ?" }),
@@ -13,7 +15,7 @@ export function card(m, openManga) {
       el("span", { class: "sub", text: m.author })));
 }
 
-export function bindBrowse({ manga, openManga }) {
+export function bindBrowse({ manga }) {
   let offset = 0;
   let rowLoaded = false;
 
@@ -28,7 +30,7 @@ export function bindBrowse({ manga, openManga }) {
       if (!data.items.length) {
         $("#results").replaceChildren(el("p", { class: "empty", text: "No manga match these filters. Clear the genre or status, or search a shorter part of the title." }));
       } else {
-        $("#results").replaceChildren(...data.items.map((m) => card(m, openManga)));
+        $("#results").replaceChildren(...data.items.map(card));
       }
       const page = Math.floor(offset / PAGE_SIZE) + 1;
       const pages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
@@ -42,7 +44,7 @@ export function bindBrowse({ manga, openManga }) {
     rowLoaded = true;
     try {
       const data = await manga.search({ status: "ongoing", limit: 18, offset: 0 });
-      $("#ongoing-row").replaceChildren(...data.items.map((m) => card(m, openManga)));
+      $("#ongoing-row").replaceChildren(...data.items.map(card));
     } catch (err) {
       rowLoaded = false;
       toast(err.message, "error");
