@@ -8,3 +8,10 @@ func EntryFromProto(e *pb.LibraryEntry) Entry {
 		TotalChapters: e.GetTotalChapters(), Rating: e.GetRating(), UpdatedAt: e.GetUpdatedAtUnix(),
 	}
 }
+
+func historyFromProto(e *pb.HistoryEntry) HistoryEntry {
+	return HistoryEntry{
+		MangaID: e.GetMangaId(), MangaTitle: e.GetMangaTitle(), CoverURL: e.GetCoverUrl(),
+		ChapterID: e.GetChapterId(), Chapter: e.GetChapter(), ReadAt: e.GetReadAtUnix(),
+	}
+}

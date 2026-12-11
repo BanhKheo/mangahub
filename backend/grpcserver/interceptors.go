@@ -21,6 +21,9 @@ var publicMethods = map[string]bool{
 	pb.AuthService_Login_FullMethodName:        true,
 	pb.MangaService_SearchManga_FullMethodName: true,
 	pb.MangaService_GetManga_FullMethodName:    true,
+	// Public, but a valid token still identifies the caller (to leave out
+	// their library).
+	pb.MangaService_RelatedManga_FullMethodName: true,
 }
 
 func isPublic(method string) bool {

@@ -4,112 +4,375 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MangaHub</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23d1452f'/%3E%3Ctext x='16' y='23' font-family='sans-serif' font-size='18' font-weight='700' fill='white' text-anchor='middle'%3EM%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="style.css">
+  <meta name="description" content="Browse manga, read chapters, track your progress and talk with other readers.">
+  <meta name="theme-color" content="#12151c">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <!-- S-4: apply the saved theme before the CSS paints (see theme/theme.js) -->
+  <script>try{var t=localStorage.getItem("mh_theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts/fonts.css">
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/pages.css">
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">Manga<span>Hub</span></div>
-    <nav id="tabs" hidden>
-      <button data-page="browse" class="active">Browse</button>
-      <button data-page="library">My Library</button>
-      <button data-page="chat">Chat</button>
-    </nav>
-    <div id="who"></div>
-  </header>
+  <a class="skip" href="#main">Skip to content</a>
 
-  <main>
-    <!-- Login / register -->
-    <section id="page-auth" class="page auth">
-      <div class="card auth-card">
-        <h1>Track your manga. Sync every device. Talk with readers.</h1>
-        <p class="muted">One app, five protocols: HTTP, gRPC, TCP, UDP and WebSocket.</p>
-        <div class="seg">
-          <button id="show-login" class="active">Log in</button>
-          <button id="show-register">Register</button>
+  <header class="topbar">
+    <div class="topbar-in">
+      <a class="brand" href="#/">
+        <svg class="brand-mark" data-icon="brand"></svg>
+        <span>MangaHub</span>
+      </a>
+      <form id="header-search" class="search-pill" role="search">
+        <svg data-icon="search"></svg>
+        <input id="search-q" name="q" type="search" placeholder="Search manga or author" aria-label="Search manga or author" autocomplete="off">
+        <ul id="search-list" class="search-list" role="listbox" aria-label="Suggestions" hidden></ul>
+        <p id="search-status" class="sr-only" aria-live="polite"></p>
+      </form>
+      <nav id="tabs" aria-label="Sections">
+        <a href="#/" data-page="home">Home</a>
+        <a href="#/browse" data-page="browse">Browse</a>
+        <div class="menu-wrap">
+          <button id="genres-btn" class="tab-btn" type="button">Genres <svg data-icon="chevron-down"></svg></button>
+          <div id="genres-panel" class="menu-panel genres-panel"></div>
         </div>
-        <form id="login-form">
-          <label>Username or email<input name="username" autocomplete="username" required></label>
-          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-          <button class="primary" type="submit">Log in</button>
-        </form>
-        <form id="register-form" hidden>
-          <label>Username<input name="username" autocomplete="username" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+"></label>
-          <label>Email (optional)<input name="email" type="email" autocomplete="email"></label>
-          <label>Password<input name="password" type="password" autocomplete="new-password" required minlength="8"></label>
-          <p class="hint">At least 8 characters with a letter and a digit.</p>
-          <button class="primary" type="submit">Create account</button>
-        </form>
-      </div>
+        <a href="#/library" data-page="library">My library</a>
+        <a href="#/chat" data-page="chat">Chat</a>
+      </nav>
+      <button id="search-toggle" class="round header-icon" type="button" aria-label="Search" aria-controls="header-search" aria-expanded="false"><svg data-icon="search"></svg></button>
+      <div id="who"></div>
+      <button id="menu-toggle" class="round header-icon" type="button" aria-label="Menu" aria-haspopup="dialog"><svg data-icon="menu"></svg></button>
+    </div>
+  </header>
+  <dialog id="drawer" class="drawer" aria-label="Menu"></dialog>
+
+  <main id="main" tabindex="-1">
+    <!-- Home: discovery, open to everyone -->
+    <section id="page-home" class="page" hidden>
+      <section id="spotlight" class="theme-dark spotlight" aria-roledescription="carousel" aria-label="Spotlight"></section>
+
+      <section id="continue-shelf" class="shelf" aria-labelledby="continue-title" hidden>
+        <div class="shelf-head">
+          <h2 id="continue-title">Continue reading</h2>
+          <a class="view-all" href="#/library">View all <span aria-hidden="true">→</span></a>
+        </div>
+        <div id="continue-row" class="row-scroll"></div>
+      </section>
+
+      <section id="ongoing-shelf" class="shelf" aria-labelledby="ongoing-title">
+        <div class="shelf-head">
+          <h2 id="ongoing-title">Ongoing series</h2>
+          <a class="view-all" href="#/browse?status=ongoing">View all <span aria-hidden="true">→</span></a>
+          <div class="shelf-arrows">
+            <button id="ongoing-prev" class="round" type="button" aria-label="Scroll ongoing series left"><svg data-icon="chevron-left"></svg></button>
+            <button id="ongoing-next" class="round" type="button" aria-label="Scroll ongoing series right"><svg data-icon="chevron-right"></svg></button>
+          </div>
+        </div>
+        <div id="ongoing-row" class="row-scroll"></div>
+      </section>
+
+      <section id="released-shelf" class="shelf" aria-labelledby="released-title" hidden>
+        <div class="shelf-head">
+          <h2 id="released-title">Recently released</h2>
+          <a class="view-all" href="#/browse?sort=updated">View all <span aria-hidden="true">→</span></a>
+        </div>
+        <ol id="released-list" class="released-list"></ol>
+      </section>
+
+      <section class="shelf" aria-labelledby="genres-title">
+        <div class="shelf-head">
+          <h2 id="genres-title">Browse by genre</h2>
+          <a class="view-all" href="#/browse">All manga <span aria-hidden="true">→</span></a>
+        </div>
+        <div id="home-genres" class="genre-chips"></div>
+      </section>
     </section>
 
-    <!-- Browse -->
+    <!-- Browse: the catalogue and search results, open to everyone -->
     <section id="page-browse" class="page" hidden>
-      <form id="search-form" class="toolbar">
-        <input name="q" type="search" placeholder="Search title or author..." aria-label="Search">
-        <select name="genre" aria-label="Genre">
-          <option value="">All genres</option>
-          <option>Shounen</option><option>Shoujo</option><option>Seinen</option><option>Josei</option>
-          <option>Action</option><option>Adventure</option><option>Comedy</option><option>Drama</option>
-          <option>Fantasy</option><option>Horror</option><option>Mystery</option><option>Romance</option>
-          <option>Sci-Fi</option><option>Slice of Life</option><option>Sports</option><option>Supernatural</option>
-        </select>
-        <select name="status" aria-label="Status">
-          <option value="">Any status</option>
-          <option value="ongoing">Ongoing</option><option value="completed">Completed</option><option value="hiatus">Hiatus</option>
-        </select>
-        <button class="primary" type="submit">Search</button>
-      </form>
-      <p id="result-count" class="muted"></p>
-      <div id="results" class="grid"></div>
-      <div class="pager">
-        <button id="prev-page">Previous</button>
-        <span id="page-info"></span>
-        <button id="next-page">Next</button>
+      <div class="shelf-head browse-head">
+        <h2 id="all-title">All manga</h2>
+        <p id="result-count" class="muted" aria-live="polite"></p>
+        <div class="browse-tools">
+          <button id="filters-btn" class="pill-btn" type="button" aria-haspopup="dialog"><svg data-icon="filter"></svg><span>Filters</span></button>
+          <form id="browse-filters" class="filters">
+            <details id="genre-pick" class="genre-pick">
+              <summary id="genre-summary">All genres</summary>
+              <fieldset id="genre-options" class="genre-options">
+                <legend>Genres (a title must have every one picked)</legend>
+              </fieldset>
+            </details>
+            <select id="filter-status" name="status" aria-label="Status"></select>
+            <select id="filter-sort" name="sort" aria-label="Sort"></select>
+          </form>
+          <div class="view-toggle" role="group" aria-label="View">
+            <button id="view-grid" class="round" type="button" aria-label="Grid view" aria-pressed="true"><svg data-icon="grid"></svg></button>
+            <button id="view-list" class="round" type="button" aria-label="List view" aria-pressed="false"><svg data-icon="list"></svg></button>
+          </div>
+        </div>
       </div>
+      <nav id="letters" class="letters" aria-label="Titles by first letter"></nav>
+      <div id="results" class="grid"></div>
+      <div id="pager"></div>
     </section>
 
     <!-- Library -->
     <section id="page-library" class="page" hidden>
-      <div class="toolbar">
-        <select id="library-filter" aria-label="Filter">
-          <option value="">All entries</option>
-          <option value="reading">Reading</option><option value="completed">Completed</option>
-          <option value="plan_to_read">Plan to read</option><option value="on_hold">On hold</option><option value="dropped">Dropped</option>
+      <div class="page-head">
+        <h2>My library</h2>
+        <p class="muted caption">Progress changes are pushed to your TCP-connected devices.</p>
+      </div>
+      <div class="lib-tools">
+        <nav id="lib-tabs" class="tabs" aria-label="Library shelves"></nav>
+        <span class="spacer"></span>
+        <select id="lib-sort" aria-label="Sort">
+          <option value="updated">Last updated</option>
+          <option value="title">Title</option>
+          <option value="progress">Progress</option>
         </select>
-        <span class="muted">Progress changes are pushed to your TCP-connected devices.</span>
+        <div class="view-toggle" role="group" aria-label="View">
+          <button id="lib-grid" class="round" type="button" aria-label="Cover grid" title="Cover grid" aria-pressed="true"><svg data-icon="grid"></svg></button>
+          <button id="lib-list" class="round" type="button" aria-label="List" title="List" aria-pressed="false"><svg data-icon="list"></svg></button>
+        </div>
       </div>
       <div id="library"></div>
+    </section>
+
+    <!-- Manga: one title's page, open to everyone -->
+    <section id="page-manga" class="page" hidden>
+      <a id="manga-back" class="back" href="#/">
+        <svg data-icon="chevron-left"></svg><span>Home</span>
+      </a>
+      <div class="manga-layout">
+        <div class="manga-main">
+          <div id="manga-head" class="manga-head"></div>
+          <div id="manga-about" class="manga-about"></div>
+
+          <section class="chapters" aria-labelledby="chapters-title">
+            <h2 id="chapters-title">Chapters</h2>
+            <div class="ch-tools">
+              <label class="select-pill">
+                <svg data-icon="globe"></svg>
+                <select id="reader-lang" aria-label="Chapter language">
+                  <option value="en">English</option>
+                  <option value="vi">Tiếng Việt</option>
+                </select>
+              </label>
+              <span id="ch-count" class="muted"></span>
+              <span class="spacer"></span>
+              <label class="find-pill">
+                <svg data-icon="search"></svg>
+                <input id="ch-find" type="search" inputmode="decimal" placeholder="Chapter no." aria-label="Find chapter number">
+              </label>
+              <button id="ch-sort" class="round" type="button" aria-label="Newest first">
+                <svg data-icon="sort"></svg>
+              </button>
+            </div>
+            <div id="reader-list" class="ch-list"></div>
+            <button id="reader-more" class="pill-btn" type="button" hidden>Load more chapters</button>
+          </section>
+        </div>
+
+        <aside class="manga-side" aria-labelledby="rec-title">
+          <div class="rec-head">
+            <h2 id="rec-title">Recommended</h2>
+            <div class="shelf-arrows" id="rec-arrows" hidden>
+              <button id="rec-prev" class="round" type="button" aria-label="Previous recommendations"><svg data-icon="chevron-left"></svg></button>
+              <button id="rec-next" class="round" type="button" aria-label="More recommendations"><svg data-icon="chevron-right"></svg></button>
+            </div>
+          </div>
+          <div id="rec-list" class="rec-list" aria-live="polite"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Reader: one chapter's pages from MangaDex -->
+    <section id="page-reader" class="page reader" hidden>
+      <div id="reader-bar" class="reader-bar">
+        <a id="reader-back" class="back" href="#/">
+          <svg data-icon="chevron-left"></svg><span id="reader-title"></span>
+        </a>
+        <button id="reader-chapter-btn" class="reader-chapter" type="button" aria-haspopup="dialog">
+          <span id="reader-chapter-name"></span><svg data-icon="chevron-down"></svg>
+        </button>
+        <span class="spacer"></span>
+        <div class="reader-tools">
+          <button class="reader-prev round" type="button" aria-label="Previous chapter ([)" title="Previous chapter ([)"><svg data-icon="chevron-left"></svg></button>
+          <button class="reader-next round" type="button" aria-label="Next chapter (])" title="Next chapter (])"><svg data-icon="chevron-right"></svg></button>
+          <button id="reader-settings-btn" class="round" type="button" aria-label="Reader settings (S)" title="Reader settings (S)" aria-haspopup="dialog"><svg data-icon="settings"></svg></button>
+          <button id="reader-full-btn" class="round" type="button" aria-label="Full screen (F)" title="Full screen (F)"><svg data-icon="maximize"></svg></button>
+        </div>
+      </div>
+      <p id="reader-credit" class="credit"></p>
+      <div id="reader-pages" class="pages"></div>
+      <section id="reader-end" class="end-card" aria-label="End of chapter" hidden></section>
+      <div class="reader-status">
+        <div id="reader-progress" class="reader-progress" role="progressbar" aria-label="Pages read" aria-valuemin="0" aria-valuemax="1" aria-valuenow="0"></div>
+        <span id="reader-count" class="reader-count"></span>
+      </div>
     </section>
 
     <!-- Chat -->
     <section id="page-chat" class="page" hidden>
       <div class="chat">
+        <aside class="chat-rooms" aria-label="Rooms">
+          <h3>Rooms</h3>
+          <nav id="chat-rooms" class="room-list"></nav>
+        </aside>
         <div class="chat-head">
-          <strong id="chat-room">#general</strong>
+          <div id="chat-title" class="chat-title"><h2 id="chat-room">#general</h2></div>
           <span id="chat-state" class="pill">offline</span>
-          <span class="spacer"></span>
-          <button id="chat-general">General room</button>
         </div>
-        <div id="chat-log" class="chat-log" aria-live="polite"></div>
+        <div class="chat-log-wrap">
+          <div id="chat-log" class="chat-log" aria-live="polite"></div>
+          <button id="chat-new" class="new-pill" type="button" hidden><span>New messages</span><svg data-icon="chevron-down"></svg></button>
+        </div>
         <form id="chat-form" class="chat-input">
-          <input name="message" maxlength="500" placeholder="Message... (/pm user text for a private message)" autocomplete="off">
+          <input id="chat-message" name="message" maxlength="500" placeholder="Message, or /pm username text" aria-label="Message" autocomplete="off">
           <button class="primary" type="submit">Send</button>
         </form>
-        <aside>
+        <aside class="chat-users">
           <h3>Online</h3>
           <ul id="chat-users"></ul>
         </aside>
       </div>
     </section>
+    <!-- Settings (P-8) -->
+    <section id="page-settings" class="page" hidden>
+      <div class="page-head"><h2>Settings</h2></div>
+      <div id="settings-body" class="settings"></div>
+    </section>
+
+    <!-- Not found (P-9) -->
+    <section id="page-notfound" class="page" hidden>
+      <div class="not-found">
+        <p class="nf-code mono" aria-hidden="true">404</p>
+        <h2>This page does not exist</h2>
+        <p id="nf-text" class="muted">The link may be wrong, or the page was moved.</p>
+        <form id="nf-search" class="search-pill nf-search" role="search">
+          <svg data-icon="search"></svg>
+          <input id="nf-q" name="q" type="search" placeholder="Search manga or author" aria-label="Search manga or author" autocomplete="off">
+          <button class="primary pill-btn" type="submit">Search</button>
+        </form>
+        <a class="pill-btn btn-link" href="#/">Go to home</a>
+      </div>
+    </section>
   </main>
 
-  <dialog id="detail">
-    <form method="dialog" class="close-row"><button aria-label="Close">&times;</button></form>
-    <div id="detail-body"></div>
+  <footer class="site-footer">
+    <div class="footer-in">
+      <div class="footer-about">
+        <a class="brand" href="#/">
+          <svg class="brand-mark" data-icon="brand"></svg>
+          <span>MangaHub</span>
+        </a>
+        <p class="muted">Browse manga, read chapters, track your progress and talk with other readers.</p>
+      </div>
+      <nav class="footer-links" aria-label="Footer">
+        <a href="#/">Home</a>
+        <a href="#/browse">Browse</a>
+        <a href="#/library">My library</a>
+        <a href="#/chat">Chat</a>
+        <a href="#/settings">Settings</a>
+        <button id="shortcuts-btn" class="link" type="button">Keyboard shortcuts</button>
+        <a href="https://github.com/BanhKheo/mangahub/blob/main/docs/api.md" target="_blank" rel="noopener">API docs</a>
+      </nav>
+      <p class="footer-credit">
+        Chapters and covers are provided by <a href="https://mangadex.org" target="_blank" rel="noopener">MangaDex</a>
+        and its scanlation groups. MangaHub is a university project and hosts no images.
+      </p>
+    </div>
+  </footer>
+
+  <dialog id="auth" aria-labelledby="auth-title">
+    <div class="auth-art theme-dark">
+      <div id="auth-collage" class="collage" aria-hidden="true"></div>
+      <div class="auth-welcome">
+        <p id="auth-hello" class="hello">Welcome back</p>
+        <p id="auth-reason" class="reason">Sign in to keep your library, reading progress and chat across devices.</p>
+      </div>
+    </div>
+    <div class="auth-panel">
+      <form method="dialog" class="close-row"><button class="icon-btn" aria-label="Close"><svg data-icon="x"></svg></button></form>
+      <h2 id="auth-title">Sign in</h2>
+      <form id="login-form" class="auth-form" novalidate>
+        <div class="field">
+          <label for="login-username">Email or username</label>
+          <input id="login-username" name="username" autocomplete="username" placeholder="you@example.com" required>
+        </div>
+        <div class="field">
+          <label for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+        </div>
+        <button class="primary pill-btn" type="submit">Sign in</button>
+        <p class="switch">Don’t have an account? <button id="show-register" class="link" type="button">Create one</button></p>
+      </form>
+      <form id="register-form" class="auth-form" novalidate hidden>
+        <div class="field">
+          <label for="reg-username">Username</label>
+          <input id="reg-username" name="username" autocomplete="username" placeholder="3 to 30 letters, digits or _" required minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+">
+        </div>
+        <div class="field">
+          <label for="reg-email">Email (optional)</label>
+          <input id="reg-email" name="email" type="email" autocomplete="email" placeholder="you@example.com">
+        </div>
+        <div class="field">
+          <label for="reg-password">Password</label>
+          <input id="reg-password" name="password" type="password" autocomplete="new-password" placeholder="At least 8 characters" required minlength="8" maxlength="72">
+        </div>
+        <button class="primary pill-btn" type="submit">Create account</button>
+        <p class="switch">Already have an account? <button id="show-login" class="link" type="button">Sign in</button></p>
+      </form>
+    </div>
   </dialog>
 
-  <div id="toasts"></div>
+  <dialog id="filter-sheet" class="sheet" aria-labelledby="sheet-title">
+    <div class="sheet-head">
+      <h2 id="sheet-title">Filters</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close filters"><svg data-icon="x"></svg></button></form>
+    </div>
+    <div id="sheet-body"></div>
+    <div class="sheet-actions">
+      <button id="sheet-clear" class="pill-btn" type="button">Clear filters</button>
+      <button id="sheet-done" class="pill-btn primary" type="button">Show results</button>
+    </div>
+  </dialog>
+
+  <dialog id="reader-settings" class="drawer reader-panel" aria-labelledby="reader-settings-title">
+    <div class="drawer-head">
+      <h2 id="reader-settings-title">Reader settings</h2>
+      <button id="reader-settings-close" class="icon-btn" type="button" aria-label="Close settings"><svg data-icon="x"></svg></button>
+    </div>
+    <div id="reader-settings-body" class="reader-settings-body"></div>
+    <p class="muted panel-note">Saved on this device.</p>
+  </dialog>
+
+  <dialog id="reader-picker" class="picker" aria-labelledby="picker-title">
+    <div class="picker-head">
+      <h2 id="picker-title">Chapters</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close chapter list"><svg data-icon="x"></svg></button></form>
+    </div>
+    <div class="search-pill picker-find">
+      <svg data-icon="search"></svg>
+      <input id="picker-find" type="search" placeholder="Find a chapter" aria-label="Find a chapter" autocomplete="off">
+    </div>
+    <div class="picker-scroll">
+      <ul id="picker-list" class="picker-list"></ul>
+      <button id="picker-more" class="pill-btn picker-more" type="button" hidden>Load more chapters</button>
+    </div>
+  </dialog>
+
+  <dialog id="shortcuts" class="keys-dialog" aria-labelledby="shortcuts-title">
+    <div class="picker-head">
+      <h2 id="shortcuts-title"><svg data-icon="keyboard"></svg>Keyboard shortcuts</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close shortcuts"><svg data-icon="x"></svg></button></form>
+    </div>
+    <div id="shortcuts-body" class="keys-body"></div>
+  </dialog>
+
+  <div id="toasts" aria-live="polite"></div>
   <script type="module" src="app.js"></script>
 </body>
 </html>

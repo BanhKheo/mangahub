@@ -1,0 +1,133 @@
+/* Reset, type, focus, the shared controls and the page frame. */
+
+* { box-sizing: border-box; }
+/* Elements styled with display: grid/flex must still disappear when hidden. */
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--fs-md)/1.55 var(--font-text);
+}
+h1, h2, h3 { text-wrap: balance; margin: 0; }
+p { text-wrap: pretty; margin: 0; }
+a { color: var(--accent); }
+button, input, select { font: inherit; color: inherit; }
+.muted { color: var(--muted); }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.skip {
+  position: absolute; left: var(--sp-4); top: -60px; z-index: 50;
+  background: var(--accent); color: var(--accent-ink); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-ctl);
+}
+.skip:focus { top: var(--sp-3); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- controls: one button pair ---------- */
+button {
+  min-height: 44px;
+  padding: 0 var(--sp-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform .15s var(--ease), background-color .15s, border-color .15s, color .15s;
+}
+button:hover:not(:disabled) { transform: translateY(-1px); background: var(--raised); }
+button:active:not(:disabled) { transform: translateY(0) scale(.98); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+button:disabled { opacity: .4; cursor: default; }
+.pill-btn { border-radius: var(--r-pill); padding: 0 18px; }
+.pill-btn.ghost { background: none; border-color: transparent; }
+.pill-btn.ghost:hover:not(:disabled) { background: var(--surface); }
+.round {
+  /* A-11: touch targets are at least 44x44px */
+  width: 44px; min-height: 44px; height: 44px; padding: 0;
+  display: grid; place-items: center; border-radius: 50%;
+}
+.round svg { width: 18px; height: 18px; }
+.icon-btn {
+  width: 44px; padding: 0; display: grid; place-items: center;
+  border-color: transparent; background: none; color: var(--muted);
+}
+.icon-btn svg { width: 22px; height: 22px; }
+.link {
+  display: inline; min-height: 0; padding: 0; border: 0; background: none;
+  color: var(--accent); font-weight: 600;
+}
+.link:hover:not(:disabled) { transform: none; background: none; text-decoration: underline; }
+
+/* C-16: a destructive action. Text-only until hover; filled in the confirm dialog. */
+button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, transparent); background: none; }
+button.danger:hover:not(:disabled) { background: var(--danger-soft); }
+button.primary.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+button.primary.danger:hover:not(:disabled) { background: var(--danger); }
+
+/* C-15: a request is running. The button keeps its size and focus; clicks
+   are ignored, and a spinner replaces its icon (or comes before its text). */
+button.busy { cursor: progress; pointer-events: none; }
+button.busy > svg { display: none; }
+button.busy::before {
+  content: ""; display: inline-block; flex: none;
+  width: 1em; height: 1em; margin-right: var(--sp-2); vertical-align: -.15em;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+button.round.busy::before, button.icon-btn.busy::before { margin: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  button.busy::before { border-right-color: currentColor; opacity: .6; }
+}
+
+/* a link that looks like a button */
+.btn-link {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  font-weight: 500; text-decoration: none; transition: background-color .15s;
+}
+.btn-link:hover { background: var(--raised); }
+.btn-link.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn-link.primary:hover { background: var(--accent); filter: brightness(1.1); }
+
+/* text for screen readers only */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+input, select {
+  min-height: 44px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  min-width: 0;
+  transition: border-color .15s;
+}
+input:hover, select:hover { border-color: var(--muted); }
+input:focus-visible, select:focus-visible { border-color: var(--accent); outline-offset: 0; }
+input[type=number] { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+input::placeholder { color: var(--muted); }
+input[aria-invalid="true"] { border-color: var(--danger); }
+
+/* ---------- page frame ---------- */
+main { max-width: var(--page-max); margin: 0 auto; padding: 28px var(--gutter) 80px; }
+main:focus { outline: none; } /* focused by the skip link only */
+/* A-6: a heading or page focused by script after a route change */
+[tabindex="-1"]:focus:not(:focus-visible),
+:is(h1, h2, .page)[tabindex="-1"]:focus { outline: none; }
+.page-head { display: flex; align-items: baseline; gap: var(--sp-2) var(--gutter); flex-wrap: wrap; margin-bottom: var(--gutter); }
+.page-head h2 { font-size: var(--fs-heading); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }
+.toolbar { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-5); }
+.spacer { flex: 1; }
+
+@media (max-width: 760px) {
+  main { padding: var(--gutter) var(--gutter) var(--sp-8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}

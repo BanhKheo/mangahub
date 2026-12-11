@@ -14,4 +14,5 @@ func Register(routes gin.IRoutes, accounts pb.AuthServiceClient, tokens *tokenau
 	routes.POST("/register", h.register)
 	routes.POST("/login", h.login)
 	routes.GET("/me", require, h.me)
+	routes.POST("/refresh", require, h.refresh)
 }

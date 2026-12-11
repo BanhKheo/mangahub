@@ -14,4 +14,7 @@ func Register(routes gin.IRoutes, library pb.LibraryServiceClient, log *slog.Log
 	routes.POST("/library", h.addToLibrary)
 	routes.DELETE("/library/:manga_id", h.removeFromLibrary)
 	routes.PUT("/progress", h.updateProgress)
+	routes.GET("/history", h.getHistory)
+	routes.POST("/history", h.recordHistory)
+	routes.DELETE("/history", h.clearHistory)
 }

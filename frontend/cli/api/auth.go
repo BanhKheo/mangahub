@@ -25,3 +25,8 @@ func (c *Client) Login(username, password string) (Session, error) {
 func (c *Client) Me() (Session, error) {
 	return fetch[Session](c, "GET", "/auth/me", nil)
 }
+
+// Refresh trades a still-valid token for a new one.
+func (c *Client) Refresh() (Session, error) {
+	return fetch[Session](c, "POST", "/auth/refresh", nil)
+}

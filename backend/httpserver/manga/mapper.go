@@ -10,5 +10,6 @@ func toManga(m *pb.Manga) mangaJSON {
 	return mangaJSON{
 		ID: m.GetId(), Title: m.GetTitle(), Author: m.GetAuthor(), Genres: genres, Status: m.GetStatus(),
 		TotalChapters: m.GetTotalChapters(), Description: m.GetDescription(), CoverURL: m.GetCoverUrl(),
+		AddedAt: m.GetAddedAtUnix(), UpdatedAt: m.GetUpdatedAtUnix(),
 	}
 }

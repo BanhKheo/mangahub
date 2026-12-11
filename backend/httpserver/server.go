@@ -17,6 +17,7 @@ import (
 	"mangahub/backend/auth"
 	"mangahub/backend/config"
 	"mangahub/backend/eventstream"
+	"mangahub/backend/httpserver/reader"
 	"mangahub/backend/httpserver/websocket"
 	"mangahub/pkg/grpcclient"
 )
@@ -26,17 +27,22 @@ import (
 type APIServer struct {
 	Router *gin.Engine
 
-	core   *grpcclient.Client
-	tokens *auth.TokenManager
-	hub    *websocket.ChatHub
-	log    *slog.Logger
+	core     *grpcclient.Client
+	tokens   *auth.TokenManager
+	hub      *websocket.ChatHub
+	notifier *websocket.Notifier
+	mangadex *reader.Client
+	log      *slog.Logger
 }
 
 func New(core *grpcclient.Client, tokens *auth.TokenManager, hub *websocket.ChatHub, log *slog.Logger) *APIServer {
 	if os.Getenv("GIN_MODE") == "" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	s := &APIServer{Router: gin.New(), core: core, tokens: tokens, hub: hub, log: log}
+	s := &APIServer{
+		Router: gin.New(), core: core, tokens: tokens, hub: hub,
+		notifier: websocket.NewNotifier(tokens, log), mangadex: reader.NewClient(log), log: log,
+	}
 	s.routes()
 	return s
 }
@@ -60,6 +66,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
 // Serve serves on lis until ctx is cancelled, then shuts down gracefully.
 func (s *APIServer) Serve(ctx context.Context, lis net.Listener) error {
 	go s.hub.Run(ctx)
+	go s.notifier.Run(ctx)
 	go eventstream.Subscribe(ctx, s.core.Events, "api-server", s.tokens, s.log, s.onEvent)
 
 	srv := &http.Server{Handler: s.Router, ReadHeaderTimeout: 10 * time.Second}
