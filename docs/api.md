@@ -52,6 +52,45 @@ entry for it (absent if it is not in your library).
 **POST /manga/:id/release** 🔒 admin — adds one chapter, notifies followers
 over UDP and announces it in the chat. Returns the updated manga.
 
+### Reader (covers and chapters from MangaDex)
+
+Browsers cannot load MangaDex images directly (MangaDex answers cross-site
+image requests with an anti-bot challenge), so the API server fetches them and
+serves them here. The cover, chapter list and page image routes are public
+(`<img>` tags cannot send a token, and guests may see what a manga has);
+`GET /reader/chapters/:chapter`, which hands out a chapter's pages, needs a
+JWT, so guests must log in to read. They never take a URL from the client: covers are looked up by MangaHub
+manga id and pages by MangaDex chapter id, so they cannot be used as an open
+proxy. Calls to `api.mangadex.org` are kept under 5 per second, and images are
+cached in memory (96 MB). Titles are matched to MangaDex by the catalogue's
+MangaDex cover URL, or else by a title search done once per title.
+
+**GET /reader/manga/:id/cover** → a 256px JPEG cover, or `404` if MangaDex has
+no match (the web UI then draws a placeholder).
+
+**GET /reader/manga/:id/chapters?lang=en&offset=0** — chapters in reading
+order, 100 per page. `lang` is `en` or `vi`. Pornographic chapters are left
+out. Officially licensed chapters have `pages: 0` and an `external_url` to
+the publisher's site.
+
+```json
+{"mangadex_id": "a77742b1-befd-49a4-bff5-1ad4e6b0ef7b",
+ "chapters": {"items": [{"id": "73af4d8d-...", "chapter": "1", "volume": "1",
+                         "title": "A Dog and a Chainsaw", "pages": 53, "group": "Mangastream"}],
+              "total": 108, "limit": 100, "offset": 0}}
+```
+
+**GET /reader/chapters/:chapter** → the page URLs of one chapter:
+`{"id": "...", "pages": ["/reader/chapters/<id>/pages/0", ...], "mangadex_url": "https://mangadex.org/chapter/<id>"}`
+
+**GET /reader/chapters/:chapter/pages/:n** → page `n` (from 0) as an image,
+the compressed "data-saver" version.
+
+Errors: `400` bad id or `lang`, `401` no token (chapter pages), `404` not on MangaDex, `502` MangaDex did not
+answer. Chapters on MangaDex are mostly fan translations: the web UI credits
+the scanlation group and MangaDex on every chapter, and the feature is meant
+for a local demo, not a public site.
+
 ### Library
 
 An entry looks like:

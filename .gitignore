@@ -41,6 +41,7 @@ tmp/
 .cursor/
 .aider*
 .repomix/
+.playwright-mcp/
 repomix-output.*
 CLAUDE.local.md
 
@@ -53,3 +54,6 @@ CLAUDE.local.md
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# taste-skill working state (deal history, Chrome profiles)
+.taste-skill/

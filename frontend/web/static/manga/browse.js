@@ -3,24 +3,33 @@ import { cover } from "./ui.js";
 
 const PAGE_SIZE = 24;
 
+// A manga card: cover with its status badge, then chapter count, title, author.
+export function card(m, openManga) {
+  return el("button", { class: "manga", type: "button", onclick: () => openManga(m.id) },
+    el("span", { class: "frame" }, cover(m), el("span", { class: "badge " + m.status, text: m.status })),
+    el("span", { class: "meta" },
+      el("span", { class: "ch mono", text: m.total_chapters ? "Ch. " + m.total_chapters : "Ch. ?" }),
+      el("span", { class: "title", text: m.title }),
+      el("span", { class: "sub", text: m.author })));
+}
+
 export function bindBrowse({ manga, openManga }) {
   let offset = 0;
+  let rowLoaded = false;
 
   async function search() {
     const f = formData($("#search-form"));
-    const filters = { q: f.q, genre: f.genre, status: f.status, limit: PAGE_SIZE, offset };
+    const q = $("#search-q").value.trim();
+    const filters = { q, genre: f.genre, status: f.status, limit: PAGE_SIZE, offset };
     try {
       const data = await manga.search(filters);
-      $("#result-count").textContent = data.total ? data.total + " manga found" : "No manga found. Try broader search terms.";
-      $("#results").replaceChildren(...data.items.map((m) =>
-        el("button", { class: "manga card", onclick: () => openManga(m.id) },
-          cover(m),
-          el("div", { class: "meta" },
-            el("span", { class: "title", text: m.title }),
-            el("span", { class: "sub", text: m.author }),
-            el("span", {}, el("span", { class: "pill " + m.status, text: m.status }), " ",
-              el("span", { class: "sub", text: (m.total_chapters || "?") + " ch." })),
-          ))));
+      $("#all-title").textContent = q ? "Results for “" + q + "”" : "All manga";
+      $("#result-count").textContent = data.total ? data.total + (data.total === 1 ? " title" : " titles") : "";
+      if (!data.items.length) {
+        $("#results").replaceChildren(el("p", { class: "empty", text: "No manga match these filters. Clear the genre or status, or search a shorter part of the title." }));
+      } else {
+        $("#results").replaceChildren(...data.items.map((m) => card(m, openManga)));
+      }
       const page = Math.floor(offset / PAGE_SIZE) + 1;
       const pages = Math.max(1, Math.ceil(data.total / PAGE_SIZE));
       $("#page-info").textContent = "Page " + page + " of " + pages;
@@ -29,10 +38,33 @@ export function bindBrowse({ manga, openManga }) {
     } catch (err) { toast(err.message, "error"); }
   }
 
-  $("#search-form").onsubmit = (e) => { e.preventDefault(); offset = 0; search(); };
-  $("#search-form").onchange = (e) => { if (e.target.tagName === "SELECT") { offset = 0; search(); } };
-  $("#prev-page").onclick = () => { offset = Math.max(0, offset - PAGE_SIZE); search(); };
-  $("#next-page").onclick = () => { offset += PAGE_SIZE; search(); };
+  async function loadRow() {
+    rowLoaded = true;
+    try {
+      const data = await manga.search({ status: "ongoing", limit: 18, offset: 0 });
+      $("#ongoing-row").replaceChildren(...data.items.map((m) => card(m, openManga)));
+    } catch (err) {
+      rowLoaded = false;
+      toast(err.message, "error");
+    }
+  }
 
-  return search;
+  function scrollRow(dir) {
+    const row = $("#ongoing-row");
+    row.scrollBy({ left: dir * row.clientWidth * 0.9, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
+
+  $("#search-form").addEventListener("submit", (e) => { e.preventDefault(); offset = 0; search(); });
+  $("#search-form").onchange = (e) => { if (e.target.tagName === "SELECT") { offset = 0; search(); } };
+  $("#prev-page").onclick = () => { offset = Math.max(0, offset - PAGE_SIZE); search(); $("#all-title").scrollIntoView(); };
+  $("#next-page").onclick = () => { offset += PAGE_SIZE; search(); $("#all-title").scrollIntoView(); };
+  $("#row-prev").onclick = () => scrollRow(-1);
+  $("#row-next").onclick = () => scrollRow(1);
+
+  return {
+    load() {
+      if (!rowLoaded) loadRow();
+      if (!$("#results").childElementCount) search();
+    },
+  };
 }

@@ -9,14 +9,16 @@ export function bindLibrary({ library, openManga }) {
       data = await library.list($("#library-filter").value);
     } catch (err) { return toast(err.message, "error"); }
     if (!data.items.length) {
-      box.replaceChildren(el("p", { class: "muted", text: "Your library is empty. Browse manga and add some!" }));
+      box.replaceChildren(el("p", { class: "empty", text: $("#library-filter").value
+        ? "Nothing on this shelf. Pick another status above to see the rest of your library."
+        : "Your library is empty. Open a title in Browse and choose Add to library." }));
       return;
     }
     const groups = STATUSES.map(([status, label]) => {
       const items = data.items.filter((e) => e.status === status);
       if (!items.length) return null;
       return el("div", { class: "lib-group" },
-        el("h2", { text: label + " (" + items.length + ")" }),
+        el("h3", {}, label, el("span", { class: "count", text: String(items.length) })),
         ...items.map(libraryRow));
     });
     box.replaceChildren(...groups.filter(Boolean));
@@ -37,13 +39,14 @@ export function bindLibrary({ library, openManga }) {
     chapter.onchange = () => save({ current_chapter: Number(chapter.value) });
     rating.onchange = () => save({ rating: Number(rating.value) });
     const pct = e.total_chapters > 0 ? Math.min(100, (100 * e.current_chapter) / e.total_chapters) : 0;
-    return el("div", { class: "lib-row card" },
+    return el("div", { class: "lib-row" },
       el("div", { class: "t-cell" },
-        el("div", { class: "t", text: e.manga_title, onclick: () => openManga(e.manga_id) }),
-        el("div", { class: "bar" }, el("div", { style: "width:" + pct + "%" }))),
-      el("span", { class: "muted", text: chapterText(e.current_chapter, e.total_chapters) }),
+        el("button", { class: "t", type: "button", text: e.manga_title, onclick: () => openManga(e.manga_id) }),
+        el("div", { class: "bar", role: "progressbar", "aria-label": e.manga_title + " progress", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(pct) },
+          el("div", { style: "width:" + pct + "%" }))),
+      el("span", { class: "ch", text: chapterText(e.current_chapter, e.total_chapters) }),
       chapter,
-      el("button", { text: "+1", title: "Read the next chapter", onclick: () => save({ current_chapter: e.current_chapter + 1 }) }),
+      el("button", { text: "+1 chapter", title: "Mark the next chapter read", onclick: () => save({ current_chapter: e.current_chapter + 1 }) }),
       rating);
   }
 

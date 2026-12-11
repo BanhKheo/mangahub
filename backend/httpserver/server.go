@@ -17,6 +17,7 @@ import (
 	"mangahub/backend/auth"
 	"mangahub/backend/config"
 	"mangahub/backend/eventstream"
+	"mangahub/backend/httpserver/reader"
 	"mangahub/backend/httpserver/websocket"
 	"mangahub/pkg/grpcclient"
 )
@@ -26,17 +27,18 @@ import (
 type APIServer struct {
 	Router *gin.Engine
 
-	core   *grpcclient.Client
-	tokens *auth.TokenManager
-	hub    *websocket.ChatHub
-	log    *slog.Logger
+	core     *grpcclient.Client
+	tokens   *auth.TokenManager
+	hub      *websocket.ChatHub
+	mangadex *reader.Client
+	log      *slog.Logger
 }
 
 func New(core *grpcclient.Client, tokens *auth.TokenManager, hub *websocket.ChatHub, log *slog.Logger) *APIServer {
 	if os.Getenv("GIN_MODE") == "" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	s := &APIServer{Router: gin.New(), core: core, tokens: tokens, hub: hub, log: log}
+	s := &APIServer{Router: gin.New(), core: core, tokens: tokens, hub: hub, mangadex: reader.NewClient(log), log: log}
 	s.routes()
 	return s
 }

@@ -34,7 +34,9 @@ func (s *APIServer) requestLog() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		start := time.Now()
 		c.Next()
-		if c.Request.URL.Path == "/health" || strings.HasPrefix(c.Request.URL.Path, "/ui/") {
+		p := c.Request.URL.Path
+		isImage := strings.HasPrefix(p, "/reader/") && (strings.HasSuffix(p, "/cover") || strings.Contains(p, "/pages/"))
+		if p == "/health" || strings.HasPrefix(p, "/ui/") || (isImage && c.Writer.Status() < 400) {
 			return
 		}
 		s.log.Info("http", "method", c.Request.Method, "path", c.Request.URL.Path, "status", c.Writer.Status(),

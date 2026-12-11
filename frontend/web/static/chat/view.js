@@ -18,7 +18,7 @@ export function bindChat({ session, currentPage }) {
   function setChatState(s) {
     const pill = $("#chat-state");
     pill.textContent = s;
-    pill.className = "pill " + (s === "online" ? "online" : "");
+    pill.className = "pill " + s;
   }
 
   function handleChat(msg) {
@@ -32,7 +32,8 @@ export function bindChat({ session, currentPage }) {
         connection.users();
         break;
       case "users":
-        $("#chat-users").replaceChildren(...msg.users.map((u) => el("li", { text: u.username + (u.room !== selectedRoom ? " (#" + u.room + ")" : "") })));
+        $("#chat-users").replaceChildren(...msg.users.map((u) => el("li", {}, el("span", { text: u.username }),
+          u.room !== selectedRoom ? el("span", { class: "muted", text: "#" + u.room }) : null)));
         break;
       case "error":
         toast(msg.message, "error");
@@ -46,12 +47,13 @@ export function bindChat({ session, currentPage }) {
 
   function chatLine(m) {
     const time = el("span", { class: "time", text: new Date(m.timestamp * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) });
-    if (m.type === "system") return el("div", { class: "line system" }, time, el("span", { text: m.message }));
-    if (m.type === "pm") {
-      const label = m.username === session.user.username ? "to " + m.to : "from " + m.username;
-      return el("div", { class: "line pm" }, time, el("span", { class: "user", text: "(pm " + label + ")" }), el("span", { text: m.message }));
-    }
-    return el("div", { class: "line" }, time, el("span", { class: "user", text: m.username + ":" }), el("span", { text: m.message }));
+    if (m.type === "system") return el("div", { class: "system" }, time, el("span", { text: m.message }));
+    const mine = m.username === session.user.username;
+    let name = mine ? "You" : m.username;
+    if (m.type === "pm") name = mine ? "Whisper to " + m.to : "Whisper from " + m.username;
+    return el("div", { class: "line" + (mine ? " mine" : "") + (m.type === "pm" ? " pm" : "") },
+      el("div", { class: "who" }, el("span", { class: "user", text: name }), time),
+      el("p", { class: "bubble", text: m.message }));
   }
 
   function scrollChat() {
