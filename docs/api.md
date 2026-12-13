@@ -90,16 +90,22 @@ no match (the web UI then draws a placeholder).
 **GET /reader/manga/:id/chapters?lang=en&offset=0** — chapters in reading
 order, 100 per page. `lang` is `en` or `vi`. Pornographic chapters are left
 out. Officially licensed chapters have `pages: 0` and an `external_url` to
-the publisher's site. `original_language` (for example `ja`, `ko`, `zh`)
-is the title's language on MangaDex; the web reader uses it to pick the
-reading direction.
+the publisher's site. MangaDex often has several uploads of one chapter
+number (two groups, or a fan and an official release); all are listed.
+`original_language` (for example `ja`, `ko`, `zh`) is the title's language
+on MangaDex; the web reader uses it to pick the reading direction.
+`languages` lists the MangaDex codes the title has chapters in (`null` if
+MangaDex could not say). MangaDex counts chapters it has taken down, so
+`en` and `vi` are checked against their first page of chapters and left
+out when it is empty; other codes are passed on as MangaDex lists them.
 
 ```json
 {"mangadex_id": "a77742b1-befd-49a4-bff5-1ad4e6b0ef7b",
  "chapters": {"items": [{"id": "73af4d8d-...", "chapter": "1", "volume": "1",
                          "title": "A Dog and a Chainsaw", "pages": 53, "group": "Mangastream"}],
               "total": 108, "limit": 100, "offset": 0},
- "original_language": "ja"}
+ "original_language": "ja",
+ "languages": ["en", "vi", "es-la", "pt-br", "fr"]}
 ```
 
 **GET /reader/chapters/:chapter** → the page URLs of one chapter:

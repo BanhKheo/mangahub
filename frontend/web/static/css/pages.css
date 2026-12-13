@@ -112,7 +112,10 @@
 .ch-vol { color: var(--muted); font-size: var(--fs-xs); white-space: nowrap; }
 .ch-title { color: var(--muted); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ch-group { color: var(--muted); font-size: var(--fs-sm); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
-.ch-group.official { color: var(--accent); font-family: var(--font-text); }
+.ch-group.official { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--accent); font-family: var(--font-text); }
+.ch-group.official svg { width: 14px; height: 14px; flex: none; }
+.ch-site { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ch-filter[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-soft); color: var(--accent-ink-soft); }
 .ch-row.read .ch-name, .ch-row.read .ch-title { color: var(--ink-3); }
 #reader-more { margin-top: var(--sp-3); }
 
@@ -129,6 +132,8 @@
   .manga-info h1 { font-size: var(--fs-xl); }
   .manga-actions .start { min-width: 0; flex: 1 1 100%; }
   .ch-group { display: none; }
+  .ch-group.official { display: inline-flex; flex: none; max-width: 50%; }
+  .ch-on { display: none; }
   .find-pill input { width: 96px; }
 }
 

@@ -40,6 +40,7 @@ const (
 	homeTTL     = 10 * time.Minute
 	feedTTL     = 10 * time.Minute
 	missTTL     = time.Hour // how long "not on MangaDex" is remembered
+	detailsTTL  = 24 * time.Hour // how long a title's languages are trusted
 	maxImage    = 20 << 20
 	maxJSON     = 4 << 20
 )
@@ -72,10 +73,14 @@ type Client struct {
 type titleEntry struct {
 	MangaDexID string
 	CoverFile  string
-	// OriginalLanguage is MangaDex's code, e.g. "ja", "ko", "zh"; langKnown
-	// tells an unknown language from one not asked for yet.
+	// OriginalLanguage is MangaDex's code, e.g. "ja", "ko", "zh". Languages
+	// lists the languages it has chapters in (availableTranslatedLanguages).
+	// langKnown tells both apart from "not asked yet"; langAt is when they
+	// were last asked, since new translations appear.
 	OriginalLanguage string
+	Languages        []string
 	langKnown        bool
+	langAt           time.Time
 	at               time.Time
 }
 
@@ -167,6 +172,7 @@ func (c *Client) search(ctx context.Context, title string) (titleEntry, error) {
 				Title            map[string]string   `json:"title"`
 				AltTitles        []map[string]string `json:"altTitles"`
 				OriginalLanguage string              `json:"originalLanguage"`
+				Languages        []string            `json:"availableTranslatedLanguages"`
 			} `json:"attributes"`
 			Relationships []struct {
 				Type       string `json:"type"`
@@ -204,7 +210,8 @@ found:
 		}
 	}
 	d := res.Data[best]
-	e := titleEntry{MangaDexID: d.ID, OriginalLanguage: d.Attributes.OriginalLanguage, langKnown: true, at: time.Now()}
+	now := time.Now()
+	e := titleEntry{MangaDexID: d.ID, OriginalLanguage: d.Attributes.OriginalLanguage, Languages: d.Attributes.Languages, langKnown: true, langAt: now, at: now}
 	for _, r := range d.Relationships {
 		if r.Type == "cover_art" {
 			e.CoverFile = r.Attributes.FileName
@@ -213,28 +220,32 @@ found:
 	return e, nil
 }
 
-// OriginalLanguage returns the language a title was first published in,
-// asking MangaDex once per title when the search did not already say. It
-// returns "" when MangaDex cannot be reached; the next call tries again.
-func (c *Client) OriginalLanguage(ctx context.Context, id string, e titleEntry) string {
-	if e.langKnown {
-		return e.OriginalLanguage
+// Details fills in the language a title was first published in and the
+// languages it has chapters in, asking MangaDex when the search did not
+// already say or the answer is a day old. When MangaDex cannot be reached it
+// returns e as it was (langKnown false if never asked); the next call tries
+// again.
+func (c *Client) Details(ctx context.Context, id string, e titleEntry) titleEntry {
+	if e.langKnown && time.Since(e.langAt) < detailsTTL {
+		return e
 	}
 	var res struct {
 		Data struct {
 			Attributes struct {
-				OriginalLanguage string `json:"originalLanguage"`
+				OriginalLanguage string   `json:"originalLanguage"`
+				Languages        []string `json:"availableTranslatedLanguages"`
 			} `json:"attributes"`
 		} `json:"data"`
 	}
 	if err := c.getJSON(ctx, "/manga/"+url.PathEscape(e.MangaDexID), &res); err != nil {
-		return ""
+		return e
 	}
-	e.OriginalLanguage, e.langKnown = res.Data.Attributes.OriginalLanguage, true
+	a := res.Data.Attributes
+	e.OriginalLanguage, e.Languages, e.langKnown, e.langAt = a.OriginalLanguage, a.Languages, true, time.Now()
 	c.mu.Lock()
 	c.titles[id] = e
 	c.mu.Unlock()
-	return e.OriginalLanguage
+	return e
 }
 
 // Chapters lists a manga's chapters in one language, in reading order.

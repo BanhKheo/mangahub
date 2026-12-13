@@ -117,6 +117,21 @@ plus:
   ch. 1", "Continue ch. 13".
 - **P-3c** An info block with Author, Status, Chapters, Genres and "On
   MangaDex ↗" (when matched).
+- **P-3d** The chapter list shows what MangaDex really holds:
+  - **Every upload is a row.** MangaDex often has several uploads of one
+    chapter (two groups, or a fan and an official release); each shows
+    its group, or its publisher.
+  - **Official releases** have no pages on MangaDex, only a link: their
+    row says "Read on MANGA Plus ↗" (the publisher's name, from the link)
+    and opens in a new tab. On phones it says "MANGA Plus ↗".
+  - **Readable here** (shown only when some chapters are official-only)
+    hides those rows.
+  - **Languages:** the menu marks a language MangaDex has no chapters in
+    "(none)". An empty list names the languages MangaDex does have, with a
+    button for one this site offers ("Show Tiếng Việt chapters").
+  - In the reader, next and previous go by chapter number, past other
+    uploads of the same chapter, and keep to the same group when it has
+    the next chapter.
 
 ## P-4 Reader
 See [Reader.md](Reader.md).

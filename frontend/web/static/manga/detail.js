@@ -8,7 +8,8 @@ import { $, el } from "../ui/dom.js";
 import { emptyState, errorState } from "../ui/empty.js";
 import { done, loading } from "../ui/skeleton.js";
 import { toast } from "../ui/toast.js";
-import { filterChapters, startIndex } from "./chapters.js";
+import { filterChapters, publisher, startIndex } from "./chapters.js";
+import { languageName, otherLanguages } from "./languages.js";
 import { chapterText, cover, mangaRow, STATUSES } from "./ui.js";
 
 const ROW_CHUNK = 100; // chapter rows built at a time (A-14)
@@ -28,7 +29,11 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
   let loadedFor = "";    // manga id + language the chapter list belongs to
   let newestFirst = false;
   let rowLimit = ROW_CHUNK; // chapter rows built so far (A-14)
+  let languages = null;  // languages MangaDex has this title in; null if unknown
+  let readableOnly = false; // hide chapters that are only on the publisher's site
   const lang = $("#reader-lang");
+  for (const o of lang.options) o.dataset.name = o.textContent;
+  const langLabel = (code = lang.value) => [...lang.options].find((o) => o.value === code)?.dataset.name || code;
   try { lang.value = localStorage.getItem("mh_reader_lang") || "en"; } catch { /* storage blocked */ }
 
   // openManga loads and shows a title. wanted says whether the page still
@@ -65,6 +70,8 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
   function showLoading() {
     m = null;
     loadedFor = "";
+    readableOnly = false;
+    $("#ch-readable").setAttribute("aria-pressed", "false");
     showPage();
     document.title = "MangaHub";
     $("#ch-count").textContent = "";
@@ -203,6 +210,8 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
       chapters = [];
       total = 0;
       loadedFor = "";
+      languages = null;
+      markLanguages();
       $("#ch-count").textContent = "";
       more.hidden = true;
       loading(list, "row", 8);
@@ -224,6 +233,7 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
     if (stale()) return; // the page moved on while this loaded
     done(list);
     loadedFor = forId;
+    if (offset === 0) { languages = Array.isArray(data.languages) ? data.languages : null; markLanguages(); }
     const page = data.chapters;
     total = page.total;
     chapters = chapters.concat(page.items);
@@ -234,25 +244,77 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
     maybeStart();
   }
 
+  // markLanguages marks the languages MangaDex has no chapters in, so the
+  // menu shows what exists before anyone picks it.
+  function markLanguages() {
+    for (const o of lang.options) {
+      const has = !languages || languages.includes(o.value);
+      o.textContent = o.dataset.name + (has ? "" : " (none)");
+      o.disabled = !has && o.value !== lang.value;
+    }
+  }
+
+  // Every upload MangaDex has is a row, official releases included; MangaDex
+  // may hold several uploads of one chapter (two groups, or a fan and an
+  // official release).
   function renderChapters() {
     const list = $("#reader-list");
-    $("#ch-count").textContent = total ? total + " in " + lang.selectedOptions[0].text : "";
+    $("#ch-count").textContent = total ? total + " in " + langLabel() : "";
     $("#reader-more").hidden = !chapters.length || $("#reader-more").dataset.end === "true";
     if (!loadedFor) return;
+    const filter = $("#ch-readable");
+    filter.hidden = !readableOnly && chapters.every((ch) => !ch.external_url);
     if (!chapters.length) {
-      list.replaceChildren(emptyState({ title: "No " + lang.selectedOptions[0].text + " chapters",
-        text: "MangaDex has none for this title. Licensed series are often removed from MangaDex. Try another language." }));
+      list.replaceChildren(noChapters());
       return;
     }
     const find = $("#ch-find").value.trim();
-    const rows = filterChapters(chapters, { find, newestFirst });
+    let rows = filterChapters(chapters, { find, newestFirst });
+    if (readableOnly) rows = rows.filter(([ch]) => !ch.external_url);
     // A-14: at most rowLimit rows are built; "Show more" adds the next 100.
     const shown = rows.slice(0, rowLimit);
     const rest = rows.length - shown.length;
-    list.replaceChildren(...(rows.length
-      ? [...shown.map(([ch, i]) => chapterRow(ch, i)), rest > 0 ? showMoreRows(rest) : null].filter(Boolean)
-      : [emptyState({ title: "No chapter " + find, text: "No loaded chapter starts with " + find + ".",
-          action: { label: "Clear search", run: () => { $("#ch-find").value = ""; renderChapters(); } } })]));
+    if (rows.length) {
+      list.replaceChildren(...shown.map(([ch]) => chapterRow(ch)), ...(rest > 0 ? [showMoreRows(rest)] : []));
+    } else if (find) {
+      list.replaceChildren(emptyState({ title: "No chapter " + find, text: "No loaded chapter starts with " + find + ".",
+        action: { label: "Clear search", run: () => { $("#ch-find").value = ""; renderChapters(); } } }));
+    } else {
+      list.replaceChildren(emptyState({ title: "No chapters readable here",
+        text: "Every loaded chapter is an official release on the publisher's site.",
+        action: { label: "Show all chapters", run: () => setReadableOnly(false) } }));
+    }
+  }
+
+  // noChapters explains an empty list with what MangaDex does have: a
+  // language this site offers (checked by the server) gets a button; the
+  // others are named as MangaDex lists them, unchecked.
+  function noChapters() {
+    const offered = [...lang.options].map((o) => o.value);
+    const other = otherLanguages(languages, offered, lang.value);
+    const names = other.elsewhere.map(languageName);
+    const listed = names.length > 6 ? names.slice(0, 6).join(", ") + " and " + (names.length - 6) + " more" : names.join(", ");
+    let text;
+    if (languages && !languages.length) {
+      text = "MangaDex has no chapters of this title in any language. Licensed series are often removed from MangaDex.";
+    } else if (other.offered.length) {
+      text = "MangaDex has this title in " + other.offered.map((c) => langLabel(c)).join(" and ") + "." +
+        (names.length ? " MangaDex also lists it in " + listed + ", which this site does not offer." : "");
+    } else if (names.length) {
+      text = "MangaDex lists this title only in languages this site does not offer: " + listed + ".";
+    } else {
+      text = "MangaDex has none for this title. Licensed series are often removed from MangaDex. Try another language.";
+    }
+    const to = other.offered[0];
+    return emptyState({ title: "No " + langLabel() + " chapters", text,
+      action: to ? { label: "Show " + langLabel(to) + " chapters", run: () => { lang.value = to; lang.onchange(); } } : null });
+  }
+
+  function setReadableOnly(on) {
+    readableOnly = on;
+    $("#ch-readable").setAttribute("aria-pressed", String(on));
+    rowLimit = ROW_CHUNK;
+    renderChapters();
   }
 
   function showMoreRows(rest) {
@@ -275,9 +337,13 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
       ch.volume ? el("span", { class: "ch-vol mono", text: "Vol. " + ch.volume }) : null,
       ch.title ? el("span", { class: "ch-title", text: ch.title }) : null);
     if (ch.external_url) {
-      // Officially licensed chapters live on the publisher's site.
-      return el("a", { class: "ch-row", href: ch.external_url, target: "_blank", rel: "noopener" },
-        text, el("span", { class: "ch-group official", text: "Official site" }));
+      // Officially licensed chapters live on the publisher's site: MangaDex
+      // has only the link, no pages to show here.
+      const site = publisher(ch.external_url);
+      return el("a", { class: "ch-row official", href: ch.external_url, target: "_blank", rel: "noopener noreferrer", title: "Official release on " + site },
+        text, el("span", { class: "ch-group official" },
+          el("span", { class: "ch-site" }, el("span", { class: "ch-on", text: "Read on " }), site),
+          icon("external"), el("span", { class: "sr-only", text: " (opens in a new tab)" })));
     }
     return el("a", { class: "ch-row" + (done ? " read" : ""), href: "#" + paths.read(m.id, ch.id) },
       text, el("span", { class: "ch-group", text: ch.group || "Unknown group" }));
@@ -332,6 +398,7 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
   $("#rec-prev").onclick = () => loadRecommended(Math.max(0, recOffset - REC_PAGE));
   $("#rec-next").onclick = () => loadRecommended(recOffset + REC_PAGE);
 
+  $("#ch-readable").onclick = () => setReadableOnly(!readableOnly);
   lang.onchange = () => {
     try { localStorage.setItem("mh_reader_lang", lang.value); } catch { /* storage blocked */ }
     if (m) loadChapters(0);
@@ -353,6 +420,6 @@ export function bindMangaDetail({ manga, library, session, requireLogin, discuss
     // totalOf gives the server's chapter count for that list (0 if unknown).
     totalOf: (id) => (loadedFor.startsWith(id + "|") ? total : 0),
     lang: () => lang.value,
-    langName: () => lang.selectedOptions[0].text,
+    langName: () => langLabel(),
   };
 }

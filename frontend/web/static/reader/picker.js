@@ -1,3 +1,4 @@
+import { publisher } from "../manga/chapters.js";
 import { $, el } from "../ui/dom.js";
 
 // The chapter picker (R-3): a searchable list of the loaded chapters. Read
@@ -34,7 +35,7 @@ export function bindPicker(source) {
       if (ch.external_url) props.disabled = "";
       rows.push(el("li", {}, el("button", props,
         el("span", { class: "picker-name", text }),
-        el("span", { class: "picker-meta", text: ch.external_url ? "Off-site" : read ? "Read" : ch.group || "" }))));
+        el("span", { class: "picker-meta", text: ch.external_url ? "On " + publisher(ch.external_url) : read ? "Read" : ch.group || "" }))));
     });
     if (!rows.length) rows.push(el("li", { class: "muted picker-empty", text: q ? "No loaded chapter matches “" + find.value.trim() + "”." : "No chapters." }));
     list.replaceChildren(...rows);

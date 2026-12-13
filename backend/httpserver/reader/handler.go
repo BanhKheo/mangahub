@@ -67,7 +67,8 @@ func (h *handler) cover(c *gin.Context) {
 }
 
 // GET /reader/manga/:id/chapters?lang=en&offset=0, with the title's
-// original_language.
+// original_language and the languages MangaDex has chapters in (null when
+// MangaDex could not say).
 func (h *handler) chapters(c *gin.Context) {
 	lang := c.DefaultQuery("lang", "en")
 	if !languages[lang] {
@@ -88,12 +89,45 @@ func (h *handler) chapters(c *gin.Context) {
 		h.fail(c, err, "no chapters found on MangaDex")
 		return
 	}
+	d := h.mangadex.Details(c.Request.Context(), c.Param("id"), e)
+	var langs []string
+	if d.langKnown {
+		langs = h.checkLanguages(c, e.MangaDexID, lang, offset, page, d.Languages)
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"mangadex_id": e.MangaDexID,
 		// R-1: the reader's default direction ("ja" reads right to left)
-		"original_language": h.mangadex.OriginalLanguage(c.Request.Context(), c.Param("id"), e),
+		"original_language": d.OriginalLanguage,
+		"languages":         langs,
 		"chapters":          page,
 	})
+}
+
+// checkLanguages cleans MangaDex's availableTranslatedLanguages. MangaDex
+// counts chapters it has taken down, so a title can list a language whose
+// feed is empty. The languages this site offers are checked against their
+// first page of chapters (the one in hand, or one more request that the
+// feed cache keeps for a switch); the others are passed on as listed. On
+// a later page (offset > 0) nothing is checked: the UI reads languages
+// from the first page only.
+func (h *handler) checkLanguages(c *gin.Context, mangaDexID, lang string, offset int, page ChapterPage, listed []string) []string {
+	out := []string{} // [] rather than null: known, none
+	for _, code := range listed {
+		if code == "" {
+			continue
+		}
+		if languages[code] && offset == 0 {
+			if code == lang {
+				if len(page.Items) == 0 {
+					continue
+				}
+			} else if p, err := h.mangadex.Chapters(c.Request.Context(), mangaDexID, code, 0); err == nil && len(p.Items) == 0 {
+				continue // a failed check keeps the language: it may well be there
+			}
+		}
+		out = append(out, code)
+	}
+	return out
 }
 
 // GET /reader/chapters/:chapter: the page image URLs of one chapter.
