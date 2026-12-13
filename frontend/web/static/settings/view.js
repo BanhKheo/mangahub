@@ -56,7 +56,7 @@ export function bindSettingsPage({ session, logout }) {
 
   function section(title, note, ...children) {
     return el("section", { class: "settings-card" },
-      el("h3", { text: title }),
+      el("h2", { text: title }),
       note ? el("p", { class: "muted settings-note", text: note }) : null,
       ...children);
   }

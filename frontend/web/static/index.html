@@ -7,8 +7,9 @@
   <meta name="description" content="Browse manga, read chapters, track your progress and talk with other readers.">
   <meta name="theme-color" content="#12151c">
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
-  <!-- S-4: apply the saved theme before the CSS paints (see theme/theme.js) -->
-  <script>try{var t=localStorage.getItem("mh_theme");if(t!=="light"&&t!=="dark")t=matchMedia("(prefers-color-scheme: light)").matches?"light":"dark";document.documentElement.dataset.theme=t}catch(e){}</script>
+  <!-- S-4: apply the saved theme before the CSS paints. A classic script on
+       purpose: it must block, and the CSP allows no inline script. -->
+  <script src="theme/boot.js"></script>
   <link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="fonts/fonts.css">
   <link rel="stylesheet" href="css/tokens.css">
@@ -51,6 +52,7 @@
   <main id="main" tabindex="-1">
     <!-- Home: discovery, open to everyone -->
     <section id="page-home" class="page" hidden>
+      <h1 class="sr-only">MangaHub home</h1>
       <section id="spotlight" class="theme-dark spotlight" aria-roledescription="carousel" aria-label="Spotlight"></section>
 
       <section id="continue-shelf" class="shelf" aria-labelledby="continue-title" hidden>
@@ -93,7 +95,7 @@
     <!-- Browse: the catalogue and search results, open to everyone -->
     <section id="page-browse" class="page" hidden>
       <div class="shelf-head browse-head">
-        <h2 id="all-title">All manga</h2>
+        <h1 id="all-title">All manga</h1>
         <p id="result-count" class="muted" aria-live="polite"></p>
         <div class="browse-tools">
           <button id="filters-btn" class="pill-btn" type="button" aria-haspopup="dialog"><svg data-icon="filter"></svg><span>Filters</span></button>
@@ -121,7 +123,7 @@
     <!-- Library -->
     <section id="page-library" class="page" hidden>
       <div class="page-head">
-        <h2>My library</h2>
+        <h1>My library</h1>
         <p class="muted caption">Progress changes are pushed to your TCP-connected devices.</p>
       </div>
       <div class="lib-tools">
@@ -190,6 +192,7 @@
 
     <!-- Reader: one chapter's pages from MangaDex -->
     <section id="page-reader" class="page reader" hidden>
+      <h1 id="reader-heading" class="sr-only">Reader</h1>
       <div id="reader-bar" class="reader-bar">
         <a id="reader-back" class="back" href="#/">
           <svg data-icon="chevron-left"></svg><span id="reader-title"></span>
@@ -218,11 +221,11 @@
     <section id="page-chat" class="page" hidden>
       <div class="chat">
         <aside class="chat-rooms" aria-label="Rooms">
-          <h3>Rooms</h3>
+          <h2>Rooms</h2>
           <nav id="chat-rooms" class="room-list"></nav>
         </aside>
         <div class="chat-head">
-          <div id="chat-title" class="chat-title"><h2 id="chat-room">#general</h2></div>
+          <div id="chat-title" class="chat-title"><h1 id="chat-room">#general</h1></div>
           <span id="chat-state" class="pill">offline</span>
         </div>
         <div class="chat-log-wrap">
@@ -234,14 +237,14 @@
           <button class="primary" type="submit">Send</button>
         </form>
         <aside class="chat-users">
-          <h3>Online</h3>
+          <h2>Online</h2>
           <ul id="chat-users"></ul>
         </aside>
       </div>
     </section>
     <!-- Settings (P-8) -->
     <section id="page-settings" class="page" hidden>
-      <div class="page-head"><h2>Settings</h2></div>
+      <div class="page-head"><h1>Settings</h1></div>
       <div id="settings-body" class="settings"></div>
     </section>
 
@@ -249,7 +252,7 @@
     <section id="page-notfound" class="page" hidden>
       <div class="not-found">
         <p class="nf-code mono" aria-hidden="true">404</p>
-        <h2>This page does not exist</h2>
+        <h1>This page does not exist</h1>
         <p id="nf-text" class="muted">The link may be wrong, or the page was moved.</p>
         <form id="nf-search" class="search-pill nf-search" role="search">
           <svg data-icon="search"></svg>

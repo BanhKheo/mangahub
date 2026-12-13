@@ -159,6 +159,7 @@ export function bindReader({ api, manga: mangaApi, library, readingHistory }) {
     const ch = chapters[i];
     document.title = label(ch) + " · " + manga.title + " · MangaHub";
     $("#reader-chapter-name").textContent = shortLabel(ch) + (ch.title ? ": " + ch.title : "");
+    $("#reader-heading").textContent = manga.title + ", " + label(ch);
     $("#reader-chapter-btn").setAttribute("aria-label", "Chapter list (M). Open: " + label(ch));
     $("#reader-credit").replaceChildren(...credit(ch));
     readingHistory.record({ mangaId: manga.id, title: manga.title, chapterId: ch.id, chapter: shortLabel(ch) });

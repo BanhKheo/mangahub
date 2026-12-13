@@ -4,8 +4,8 @@ const systemLight = matchMedia("(prefers-color-scheme: light)");
 
 // The colour theme (S-4): "system" (the default) follows the operating
 // system, "dark" and "light" stay as chosen. The choice is saved in
-// localStorage; an inline script in index.html applies it before the CSS
-// paints, so the page never flashes the other theme.
+// localStorage; theme/boot.js, a blocking script in index.html, applies it
+// before the CSS paints, so the page never flashes the other theme.
 export function themeChoice() {
   let saved = null;
   try { saved = localStorage.getItem(KEY); } catch { /* storage blocked */ }

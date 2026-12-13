@@ -16,7 +16,7 @@ import (
 
 func (s *APIServer) routes() {
 	r := s.Router
-	r.Use(s.recovery(), s.requestLog(), cors(), limitBody(64<<10))
+	r.Use(s.recovery(), s.requestLog(), securityHeaders(), cors(), limitBody(64<<10))
 
 	r.GET("/health", s.health)
 

@@ -20,7 +20,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 .skip {
   position: absolute; left: var(--sp-4); top: -60px; z-index: 50;
-  background: var(--accent); color: var(--accent-ink); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-ctl);
+  background: var(--accent-fill); color: var(--accent-ink); padding: var(--sp-3) var(--sp-4); border-radius: var(--r-ctl);
 }
 .skip:focus { top: var(--sp-3); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -38,8 +38,8 @@ button {
 }
 button:hover:not(:disabled) { transform: translateY(-1px); background: var(--raised); }
 button:active:not(:disabled) { transform: translateY(0) scale(.98); }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-button.primary:hover:not(:disabled) { background: var(--accent); filter: brightness(1.1); }
+button.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-ink); }
+button.primary:hover:not(:disabled) { background: var(--accent-fill); filter: brightness(1.1); }
 button:disabled { opacity: .4; cursor: default; }
 .pill-btn { border-radius: var(--r-pill); padding: 0 18px; }
 .pill-btn.ghost { background: none; border-color: transparent; }
@@ -90,8 +90,8 @@ button.round.busy::before, button.icon-btn.busy::before { margin: 0; }
   font-weight: 500; text-decoration: none; transition: background-color .15s;
 }
 .btn-link:hover { background: var(--raised); }
-.btn-link.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
-.btn-link.primary:hover { background: var(--accent); filter: brightness(1.1); }
+.btn-link.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-ink); }
+.btn-link.primary:hover { background: var(--accent-fill); filter: brightness(1.1); }
 
 /* text for screen readers only */
 .sr-only {
@@ -102,7 +102,7 @@ button.round.busy::before, button.icon-btn.busy::before { margin: 0; }
 input, select {
   min-height: 44px;
   padding: 0 var(--sp-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-ctl);
   background: var(--surface);
   min-width: 0;
@@ -121,7 +121,7 @@ main:focus { outline: none; } /* focused by the skip link only */
 [tabindex="-1"]:focus:not(:focus-visible),
 :is(h1, h2, .page)[tabindex="-1"]:focus { outline: none; }
 .page-head { display: flex; align-items: baseline; gap: var(--sp-2) var(--gutter); flex-wrap: wrap; margin-bottom: var(--gutter); }
-.page-head h2 { font-size: var(--fs-heading); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }
+.page-head h1 { font-size: var(--fs-heading); font-weight: 650; letter-spacing: -.02em; line-height: 1.15; }
 .toolbar { display: flex; gap: var(--sp-2); flex-wrap: wrap; align-items: center; margin-bottom: var(--sp-5); }
 .spacer { flex: 1; }
 

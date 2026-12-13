@@ -24,6 +24,19 @@ func cors() gin.HandlerFunc {
 	}
 }
 
+// securityHeaders sets the headers every response should carry: no MIME
+// sniffing, no full URLs (with chapter ids) in the Referer sent to other
+// sites, and no framing by other sites. The web UI adds a CSP on top, in
+// staticUI.
+func securityHeaders() gin.HandlerFunc {
+	return func(c *gin.Context) {
+		h := c.Writer.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
+		h.Set("X-Frame-Options", "DENY")
+	}
+}
+
 func limitBody(n int64) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, n)

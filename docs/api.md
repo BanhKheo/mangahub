@@ -169,6 +169,10 @@ or `503` with `"status": "degraded", "core": "unavailable"`.
 **GET /ui/** — the web UI. Files carry an `ETag`, and `If-None-Match`
 gets `304`. Fonts and icon files (not `icons/icons.js`) are cached for a day; HTML, CSS and JS use
 `Cache-Control: no-cache`, so the browser checks the ETag each time.
+The UI is served with a strict `Content-Security-Policy` (only `'self'`, no
+inline scripts or style attributes, no framing). Every response also has
+`X-Content-Type-Options: nosniff`, `Referrer-Policy:
+strict-origin-when-cross-origin` and `X-Frame-Options: DENY`.
 
 ### curl example
 

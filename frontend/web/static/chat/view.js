@@ -62,17 +62,17 @@ export function bindChat({ session, currentPage, manga }) {
     const room = selectedRoom;
     const box = $("#chat-title");
     if (room === "general") {
-      box.replaceChildren(el("h2", { id: "chat-room", text: "#general" }));
+      box.replaceChildren(el("h1", { id: "chat-room", text: "#general" }));
       return;
     }
     const show = (title) => box.replaceChildren(el("a", { class: "room-manga", href: "#" + paths.manga(room) },
       el("span", { class: "room-cover" }, cover({ id: room, title })),
       el("span", { class: "room-text" },
         el("span", { class: "room-kicker", text: "Talking about" }),
-        el("h2", { id: "chat-room", text: title }))));
+        el("h1", { id: "chat-room", text: title }))));
     const known = titleOf(room);
     if (known) return show(known);
-    box.replaceChildren(el("h2", { id: "chat-room", text: "#" + room }));
+    box.replaceChildren(el("h1", { id: "chat-room", text: "#" + room }));
     try {
       const m = await manga.get(room);
       titles.set(room, m.title);

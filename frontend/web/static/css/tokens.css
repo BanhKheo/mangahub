@@ -31,11 +31,13 @@
   --raised: #272d3c;          /* hover */
   --ink: #e8ebf1;
   --ink-2: #c3c9d6;           /* secondary bright text, descriptions */
-  --ink-3: #6c7488;           /* chapters already read */
+  --ink-3: #8d95a8;           /* chapters already read; 4.5:1 on --raised */
   --muted: #98a0b3;
-  --line: #2b3242;
-  --accent: #4d7fff;
-  --accent-ink: #ffffff;      /* text on the accent */
+  --line: #2b3242;            /* dividers and card edges */
+  --line-strong: #687085;     /* form control edges: 3:1 on --bg, --bg-2, --surface */
+  --accent: #4d7fff;          /* links, focus rings, bars */
+  --accent-fill: #3460d9;     /* filled buttons: --accent-ink on it is 5.5:1 */
+  --accent-ink: #ffffff;      /* text on --accent-fill */
   --accent-soft: #1d2a4d;     /* selected or "in library" backgrounds */
   --accent-ink-soft: #b9cbff; /* text on --accent-soft */
   --ok: #4cc38a;
@@ -122,10 +124,12 @@
   --raised: #dfe3eb;
   --ink: #151922;
   --ink-2: #363d4d;
-  --ink-3: #5f6779;           /* 4.6:1 on --surface */
+  --ink-3: #59616f;           /* 4.8:1 on --raised */
   --muted: #586073;           /* 5.2:1 on --surface */
   --line: #d6dbe4;
+  --line-strong: #7d8597;
   --accent: #2d5bd9;
+  --accent-fill: #2d5bd9;
   --accent-ink: #ffffff;
   --accent-soft: #dde6ff;
   --accent-ink-soft: #1b3a91;

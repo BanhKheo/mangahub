@@ -88,7 +88,7 @@
 .ch-tools .muted { font-size: var(--fs-sm); }
 .select-pill, .find-pill {
   display: inline-flex; align-items: center; gap: 6px;
-  padding-left: var(--sp-3); border-radius: var(--r-pill); background: var(--surface);
+  padding-left: var(--sp-3); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface);
 }
 .select-pill svg, .find-pill svg { width: 16px; height: 16px; color: var(--muted); flex: none; }
 .select-pill select, .find-pill input { min-height: 44px; border: 0; background: none; border-radius: var(--r-pill); }
@@ -293,7 +293,7 @@ kbd {
   gap: 0 var(--sp-5);
 }
 .chat-rooms { grid-row: 1 / span 3; grid-column: 1; min-height: 0; overflow-y: auto; }
-.chat-rooms h3, .chat-users h3 { font-size: var(--fs-md); font-weight: 600; padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); margin-bottom: var(--sp-2); }
+.chat-rooms h2, .chat-users h2 { font-size: var(--fs-md); font-weight: 600; padding: var(--sp-3) 0; border-bottom: 1px solid var(--line); margin-bottom: var(--sp-2); }
 .room-list { display: grid; gap: 2px; }
 .room {
   display: flex; align-items: center; gap: var(--sp-1); min-height: 44px; padding: 0 var(--sp-2);
@@ -305,15 +305,15 @@ kbd {
 .room-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-head { grid-column: 2; display: flex; gap: var(--sp-3); align-items: center; justify-content: space-between; padding-bottom: var(--sp-3); min-width: 0; }
 .chat-title { min-width: 0; }
-.chat-head h2 { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-head h1 { font-size: var(--fs-2xl); font-weight: 650; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* C-40: a manga room names its title and links back to it */
 .room-manga { display: flex; align-items: center; gap: var(--sp-3); color: var(--ink); text-decoration: none; min-width: 0; }
-.room-manga:hover h2 { color: var(--accent); }
+.room-manga:hover h1 { color: var(--accent); }
 .room-cover { width: 40px; flex: none; border-radius: var(--r-cover); overflow: hidden; }
 .room-cover .cover { font-size: var(--fs-md); }
 .room-text { display: grid; min-width: 0; }
 .room-kicker { font-size: var(--fs-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-.room-manga h2 { font-size: var(--fs-xl); }
+.room-manga h1 { font-size: var(--fs-xl); }
 .chat-log-wrap { grid-column: 2; position: relative; min-height: 0; display: grid; }
 .chat-log {
   border: 1px solid var(--line); border-radius: var(--r-box);
@@ -325,7 +325,7 @@ kbd {
 .new-pill {
   position: absolute; left: 50%; bottom: var(--sp-3); transform: translateX(-50%);
   display: inline-flex; align-items: center; gap: var(--sp-1); min-height: 44px; padding: 0 var(--sp-3);
-  border: 0; border-radius: var(--r-pill); background: var(--accent); color: var(--accent-ink);
+  border: 0; border-radius: var(--r-pill); background: var(--accent-fill); color: var(--accent-ink);
   font-size: var(--fs-sm); font-weight: 600; box-shadow: var(--shadow);
 }
 .new-pill:hover:not(:disabled) { transform: translateX(-50%) translateY(-1px); }
@@ -345,7 +345,7 @@ kbd {
 .chat-log .time { color: var(--muted); font-family: var(--font-mono); font-size: var(--fs-xs); }
 .chat-log .mine { align-self: flex-end; justify-items: end; }
 .chat-log .mine .who { padding: 0 6px 0 0; }
-.chat-log .mine .bubble { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.chat-log .mine .bubble { background: var(--accent-fill); color: var(--accent-ink); border-color: var(--accent-fill); }
 /* a private message is a whisper: dashed outline, as manga draws it */
 .chat-log .pm .bubble { border-style: dashed; border-color: var(--muted); background: none; color: var(--ink); }
 /* system lines are narration boxes */
@@ -370,11 +370,11 @@ kbd {
 @media (max-width: 760px) {
   .chat { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; height: calc(100dvh - 200px); }
   .chat-rooms { grid-row: 1; grid-column: 1; overflow: visible; }
-  .chat-rooms h3 { display: none; }
+  .chat-rooms h2 { display: none; }
   .room-list { display: flex; overflow-x: auto; scrollbar-width: none; padding-bottom: var(--sp-2); }
   .room { flex: none; max-width: 180px; border: 1px solid var(--line); border-radius: var(--r-pill); }
   .chat-head, .chat-log-wrap, .chat-input { grid-column: 1; }
-  .chat-head h2 { font-size: var(--fs-xl); }
+  .chat-head h1 { font-size: var(--fs-xl); }
   .chat-log .line { max-width: 90%; }
 }
 
@@ -452,7 +452,7 @@ kbd {
   display: grid; gap: var(--sp-4); padding: var(--sp-5);
   background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--r-box);
 }
-.settings-card h3 { font-size: var(--fs-lg); font-weight: 650; }
+.settings-card h2 { font-size: var(--fs-lg); font-weight: 650; }
 .settings-note { font-size: var(--fs-sm); margin-top: calc(-1 * var(--sp-3)); }
 .settings-lang select { max-width: 280px; }
 .account { display: grid; grid-template-columns: max-content 1fr; gap: var(--sp-2) var(--sp-5); margin: 0; }
@@ -463,7 +463,7 @@ kbd {
 /* ---------- not found (P-9) ---------- */
 .not-found { display: grid; justify-items: center; gap: var(--sp-4); text-align: center; padding: var(--sp-8) 0; }
 .nf-code { font-size: var(--fs-display); color: var(--accent); letter-spacing: .1em; }
-.not-found h2 { font-size: var(--fs-heading); font-weight: 650; letter-spacing: -.02em; }
+.not-found h1 { font-size: var(--fs-heading); font-weight: 650; letter-spacing: -.02em; }
 .nf-search { width: min(460px, 100%); flex: none; }
 .nf-search .pill-btn { min-height: 36px; }
 

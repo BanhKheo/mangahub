@@ -39,6 +39,7 @@ func staticUI(files fs.FS) gin.HandlerFunc {
 	}
 
 	return func(c *gin.Context) {
+		c.Header("Content-Security-Policy", uiPolicy(c.Request.Host))
 		name := strings.TrimPrefix(path.Clean("/"+c.Param("filepath")), "/")
 		if name == "" || strings.HasSuffix(c.Param("filepath"), "/") {
 			name = path.Join(name, "index.html")
@@ -55,4 +56,22 @@ func staticUI(files fs.FS) gin.HandlerFunc {
 		}
 		server.ServeHTTP(c.Writer, c.Request)
 	}
+}
+
+// uiPolicy is the Content-Security-Policy of the web UI. Everything it loads
+// comes from this server: scripts, styles, fonts, and covers and pages
+// through the /reader proxy. So the policy allows only 'self', with no
+// inline scripts or style attributes (theme/boot.js replaced the one inline
+// script; el() sets styles through CSSOM, which a policy does not block).
+// The sockets are named with the request's host, because older browsers do
+// not let 'self' match ws: and wss:. A Host with anything but host-name
+// characters (a ";" would start a new directive) gets 'self' alone.
+func uiPolicy(host string) string {
+	connect := "'self'"
+	if host != "" && strings.Trim(host, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.-:[]") == "" {
+		connect += " ws://" + host + " wss://" + host
+	}
+	return "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
+		"connect-src " + connect + "; " +
+		"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
