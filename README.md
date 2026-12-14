@@ -39,25 +39,53 @@ followers and the chat announces it. See [docs/architecture.md](docs/architectur
 
 ## Quick start
 
-All commands run from this folder.
+All commands run from this folder. You need two terminals: one runs the
+servers, the other runs the CLI.
 
-```sh
-go run ./cmd/mangahub server start      # every server in one process (Ctrl+C stops them)
+**Terminal 1: start the servers.** Pick **one** of the two options. Both use
+ports 50051, 8080, 9090 and 9091/udp, so running both at once fails with
+`ports are not available` / `Only one usage of each socket address`.
+
+| Option | Command | Stop with |
+|--------|---------|-----------|
+| A. Local (one process) | `go run ./cmd/mangahub server start` | Ctrl+C |
+| B. Docker (one container per server) | `docker compose up --build` | Ctrl+C, then `docker compose down` |
+
+The backend and the web UI are now running. Open http://localhost:8080/ui/
+in a browser; the UI is served by the HTTP API server, so there is nothing
+else to start.
+
+**Terminal 2: use the CLI.** It only talks to the running servers. Do not run
+`server start` here.
+
+```powershell
+go build -o bin/ ./cmd/...                    # builds bin\mangahub.exe and the servers
+.\bin\mangahub.exe server status              # all five services should be Online
+.\bin\mangahub.exe auth register --username alice --email alice@example.com
+.\bin\mangahub.exe manga search "one piece"
+.\bin\mangahub.exe library add --manga-id one-piece --status reading
+.\bin\mangahub.exe progress update --manga-id one-piece --chapter 1095
 ```
 
-Open http://localhost:8080/ui/ for the web UI, or use the CLI in a second terminal:
+On Linux, macOS or Git Bash, write `bin/mangahub` instead of `.\bin\mangahub.exe`.
 
-```sh
-go build -o bin/ ./cmd/...              # Windows: produces bin\mangahub.exe, ...
-bin/mangahub server status              # are all five services up?
-bin/mangahub auth register --username alice --email alice@example.com
-bin/mangahub manga search "one piece"
-bin/mangahub library add --manga-id one-piece --status reading
-bin/mangahub progress update --manga-id one-piece --chapter 1095
+**Admin account.** The admin is created only when the database is first created:
+
+- Option A: the database is `mangahub.db`, and the admin is `admin` / `admin123`.
+- Option B: the database is on the Docker volume `db`. Docker Compose reads
+  `MANGAHUB_ADMIN_USER`, `MANGAHUB_ADMIN_PASSWORD` and `MANGAHUB_JWT_SECRET`
+  from a `.env` file in this folder, if one exists (it is gitignored). Without
+  a `.env` file, the admin is `admin` / `admin123`. With one, the admin uses
+  the password in `.env`.
+
+```powershell
+.\bin\mangahub.exe auth login --username admin    # type the password when asked
 ```
 
-On first start the core creates `mangahub.db`, loads the manga in
-[data/](data) and creates the admin account `admin` / `admin123`.
+To change the admin password later, edit `.env`, then recreate the volume
+with `docker compose down -v` and `docker compose up --build`. **Warning:**
+`down -v` deletes the volume, so every user, library and progress entry in
+the Docker database is lost.
 
 ### Running the servers separately
 
@@ -70,8 +98,8 @@ go run ./cmd/tcp-server
 go run ./cmd/udp-server
 ```
 
-Or with Docker: `docker compose up --build` (one container per server, the
-database on a volume).
+Docker does the same thing: `docker compose up --build` runs one container
+per server. Only one of these ways can run at a time.
 
 ### Without make (Windows PowerShell)
 
