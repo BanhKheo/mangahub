@@ -1,6 +1,9 @@
 package api
 
-import "net/url"
+import (
+	"net/url"
+	"strconv"
+)
 
 type Entry struct {
 	MangaID        string `json:"manga_id"`
@@ -39,4 +42,25 @@ func (c *Client) Update(progress Progress) (Entry, error) {
 
 func (c *Client) Remove(id string) error {
 	return c.do("DELETE", "/users/library/"+url.PathEscape(id), nil, nil)
+}
+
+// Visit is one chapter in the reading history.
+type Visit struct {
+	MangaID    string `json:"manga_id"`
+	MangaTitle string `json:"manga_title"`
+	ChapterID  string `json:"chapter_id"`
+	Chapter    string `json:"chapter"`
+	ReadAt     int64  `json:"read_at"`
+}
+
+type ReadingHistory struct {
+	Items []Visit `json:"items"`
+}
+
+func (c *Client) History(limit int) (ReadingHistory, error) {
+	return fetch[ReadingHistory](c, "GET", "/users/history?limit="+strconv.Itoa(limit), nil)
+}
+
+func (c *Client) ClearHistory() error {
+	return c.do("DELETE", "/users/history", nil, nil)
 }

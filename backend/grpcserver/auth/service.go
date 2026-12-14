@@ -91,6 +91,23 @@ func (s *Service) Login(ctx context.Context, req *pb.LoginRequest) (*pb.AuthResp
 	return s.issue(u)
 }
 
+// Refresh trades a still-valid token for a new one (F-3). The account is read
+// again, so a deleted user or a changed role does not live on in new tokens.
+func (s *Service) Refresh(ctx context.Context, _ *pb.RefreshRequest) (*pb.AuthResponse, error) {
+	c, err := rpc.CurrentUser(ctx)
+	if err != nil {
+		return nil, err
+	}
+	u, err := s.accounts.FindByID(ctx, c.UserID)
+	if errors.Is(err, database.ErrNotFound) {
+		return nil, status.Error(codes.Unauthenticated, "this account no longer exists")
+	}
+	if err != nil {
+		return nil, rpc.Internal(s.log, "find user", err)
+	}
+	return s.issue(u)
+}
+
 func (s *Service) issue(u user.User) (*pb.AuthResponse, error) {
 	token, err := s.tokens.Issue(u.ID, u.Username, u.Role)
 	if err != nil {

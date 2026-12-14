@@ -150,6 +150,27 @@ func authCmd() *cobra.Command {
 		},
 	}
 
-	cmd.AddCommand(register, login, logout, status)
+	refresh := &cobra.Command{
+		Use:   "refresh",
+		Short: "Renew the stored token before it expires",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := requireLogin()
+			if err != nil {
+				return err
+			}
+			resp, err := newAPI(cfg).Refresh()
+			if err != nil {
+				return err
+			}
+			cfg.Username, cfg.Token = resp.User.Username, resp.Token
+			if err := saveConfig(cfg); err != nil {
+				return err
+			}
+			fmt.Printf("Token renewed for %s, expires %s\n", resp.User.Username, dateTime(resp.ExpiresAt))
+			return nil
+		},
+	}
+
+	cmd.AddCommand(register, login, logout, status, refresh)
 	return cmd
 }

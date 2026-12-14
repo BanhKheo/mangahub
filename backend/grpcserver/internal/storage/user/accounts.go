@@ -80,6 +80,17 @@ func (r *Accounts) FindByLogin(ctx context.Context, login string) (User, error) 
 	return u, err
 }
 
+// FindByID returns one user or database.ErrNotFound.
+func (r *Accounts) FindByID(ctx context.Context, id int64) (User, error) {
+	var u User
+	err := r.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = ?`, id).
+		Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.Role, &u.CreatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return u, database.ErrNotFound
+	}
+	return u, err
+}
+
 // EnsureAdmin creates the admin account if no user has that name yet.
 func (r *Accounts) EnsureAdmin(ctx context.Context, username, passwordHash string) (created bool, err error) {
 	res, err := r.db.ExecContext(ctx,

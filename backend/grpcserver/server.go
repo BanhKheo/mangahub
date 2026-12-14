@@ -33,6 +33,7 @@ type Service struct {
 	db       *sql.DB
 	accounts *user.Accounts
 	library  *user.Library
+	history  *user.History
 	manga    *manga.Repository
 	tokens   *auth.TokenManager
 	broker   *events.Broker
@@ -50,6 +51,7 @@ func Open(path string, tokens *auth.TokenManager, log *slog.Logger) (*Service, e
 		db:       db,
 		accounts: user.NewAccounts(db),
 		library:  user.NewLibrary(db),
+		history:  user.NewHistory(db),
 		manga:    manga.NewRepository(db),
 		tokens:   tokens,
 		broker:   events.NewBroker(log),
@@ -73,7 +75,7 @@ func (s *Service) NewGRPCServer() *grpc.Server {
 	)
 	pb.RegisterAuthServiceServer(gs, authservice.New(s.accounts, s.tokens, s.log))
 	pb.RegisterMangaServiceServer(gs, mangaservice.New(s.manga, s.broker, s.log))
-	pb.RegisterLibraryServiceServer(gs, library.New(s.library, s.manga, s.broker, s.log))
+	pb.RegisterLibraryServiceServer(gs, library.New(s.library, s.history, s.manga, s.broker, s.log))
 	pb.RegisterEventServiceServer(gs, events.New(s.broker, s.log))
 	healthpb.RegisterHealthServer(gs, s.health)
 	reflection.Register(gs)

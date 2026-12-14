@@ -34,7 +34,7 @@ func Run(serverStart *cobra.Command) int {
 	root.PersistentFlags().BoolVar(&jsonOutput, "json", false, "print raw JSON where supported")
 
 	root.AddCommand(
-		initCmd(), configCmd(), authCmd(), mangaCmd(), libraryCmd(), progressCmd(),
+		initCmd(), configCmd(), authCmd(), mangaCmd(), libraryCmd(), historyCmd(), progressCmd(),
 		syncCmd(), notifyCmd(), chatCmd(), grpcCmd(), adminCmd(), serverCmd(serverStart),
 		&cobra.Command{
 			Use:   "version",

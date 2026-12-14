@@ -1,0 +1,13 @@
+{
+  "name": "mangahub-web-e2e",
+  "private": true,
+  "type": "module",
+  "description": "Smoke tests for the MangaHub web UI (A-15). The only npm use in the frontend; nothing here is served.",
+  "scripts": {
+    "test": "playwright test",
+    "unit": "node --test \"../tests/unit/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

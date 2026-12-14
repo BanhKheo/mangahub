@@ -15,6 +15,25 @@ type Manga struct {
 	TotalChapters int      `json:"total_chapters"`
 	Description   string   `json:"description"`
 	CoverURL      string   `json:"cover_url,omitempty"`
+	AddedAt       int64    `json:"added_at,omitempty"`   // Unix seconds; set by the core
+	UpdatedAt     int64    `json:"updated_at,omitempty"` // last chapter release, Unix seconds
+}
+
+// Catalog sort orders.
+const (
+	SortTitle    = "title"
+	SortChapters = "chapters"
+	SortUpdated  = "updated"
+	SortAdded    = "added"
+)
+
+// ValidSort reports whether s is a known catalog sort ("" means title).
+func ValidSort(s string) bool {
+	switch s {
+	case "", SortTitle, SortChapters, SortUpdated, SortAdded:
+		return true
+	}
+	return false
 }
 
 // Publication status of a series.

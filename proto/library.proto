@@ -9,6 +9,10 @@ service LibraryService {
   rpc AddToLibrary(AddToLibraryRequest) returns (LibraryEntry);
   rpc UpdateProgress(UpdateProgressRequest) returns (LibraryEntry);
   rpc RemoveFromLibrary(RemoveFromLibraryRequest) returns (RemoveFromLibraryResponse);
+  // Reading history: the last 50 chapters the caller opened, newest first.
+  rpc GetHistory(GetHistoryRequest) returns (GetHistoryResponse);
+  rpc RecordHistory(RecordHistoryRequest) returns (HistoryEntry);
+  rpc ClearHistory(ClearHistoryRequest) returns (ClearHistoryResponse);
 }
 
 message LibraryEntry {
@@ -50,3 +54,31 @@ message RemoveFromLibraryRequest {
 }
 
 message RemoveFromLibraryResponse {}
+
+message HistoryEntry {
+  string manga_id = 1;
+  string manga_title = 2;
+  string cover_url = 3;
+  string chapter_id = 4;  // MangaDex chapter id
+  string chapter = 5;     // chapter label as shown, e.g. "12.5"
+  int64 read_at_unix = 6;
+}
+
+message GetHistoryRequest {
+  int32 limit = 1; // 1-50, default 50
+}
+
+message GetHistoryResponse {
+  repeated HistoryEntry items = 1;
+}
+
+// Opening a chapter again moves it to the top.
+message RecordHistoryRequest {
+  string manga_id = 1;
+  string chapter_id = 2;
+  string chapter = 3;
+}
+
+message ClearHistoryRequest {}
+
+message ClearHistoryResponse {}

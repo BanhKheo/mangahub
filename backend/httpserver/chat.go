@@ -27,8 +27,9 @@ func (s *APIServer) chatHistory(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"room": room, "messages": s.hub.History(room)})
 }
 
-// onEvent announces chapter releases in the chat: in the manga's room and
-// in the general room.
+// onEvent announces chapter releases in the chat (in the manga's room and
+// in the general room) and sends a release notice to the followers' open
+// notification sockets (F-5).
 func (s *APIServer) onEvent(e *pb.Event) {
 	ch := e.GetChapter()
 	if e.GetType() != pb.EventType_EVENT_TYPE_CHAPTER_RELEASED || ch == nil {
@@ -37,6 +38,10 @@ func (s *APIServer) onEvent(e *pb.Event) {
 	text := fmt.Sprintf("New chapter: %s chapter %d is out!", ch.GetMangaTitle(), ch.GetChapter())
 	s.hub.Announce(ch.GetMangaId(), text)
 	s.hub.Announce(models.GeneralRoom, text)
+	s.notifier.Notify(ch.GetUserIds(), models.ReleaseNotice{
+		Type: models.WebNotifyRelease, MangaID: ch.GetMangaId(), MangaTitle: ch.GetMangaTitle(),
+		Chapter: ch.GetChapter(), Timestamp: e.GetAtUnix(),
+	})
 }
 
 // checkRoom allows a chat room per manga id.

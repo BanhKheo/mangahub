@@ -7,6 +7,9 @@ option go_package = "mangahub/gen/mangahubpb;mangahubpb";
 service AuthService {
   rpc Register(RegisterRequest) returns (AuthResponse);
   rpc Login(LoginRequest) returns (AuthResponse);
+  // Refresh issues a new token for the caller's still-valid token, with the
+  // account read again from the database.
+  rpc Refresh(RefreshRequest) returns (AuthResponse);
 }
 
 message RegisterRequest {
@@ -19,6 +22,8 @@ message LoginRequest {
   string username = 1; // username or email
   string password = 2;
 }
+
+message RefreshRequest {}
 
 message User {
   int64 id = 1;

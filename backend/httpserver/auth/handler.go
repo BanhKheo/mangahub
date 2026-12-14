@@ -54,6 +54,19 @@ func (h *handler) login(c *gin.Context) {
 	c.JSON(http.StatusOK, h.toAuth(resp))
 }
 
+// POST /auth/refresh with a still-valid token returns a new token and its
+// expires_at (F-3). An expired token gets 401: log in again.
+func (h *handler) refresh(c *gin.Context) {
+	ctx, cancel := httpx.RPCContext(c)
+	defer cancel()
+	resp, err := h.accounts.Refresh(ctx, &pb.RefreshRequest{})
+	if err != nil {
+		httpx.FailRPC(c, h.log, err)
+		return
+	}
+	c.JSON(http.StatusOK, h.toAuth(resp))
+}
+
 // GET /auth/me returns the token's user.
 func (h *handler) me(c *gin.Context) {
 	claims, _ := httpx.Claims(c)
