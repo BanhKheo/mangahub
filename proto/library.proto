@@ -4,6 +4,9 @@ package mangahub.v1;
 
 option go_package = "mangahub/gen/mangahubpb;mangahubpb";
 
+// LibraryService describes the backend's library API. It is implemented
+// inside the Gin backend process (backend/core) on the backend's own SQLite
+// file and is not served over the network; the messages are shared types.
 service LibraryService {
   rpc GetLibrary(GetLibraryRequest) returns (GetLibraryResponse);
   rpc AddToLibrary(AddToLibraryRequest) returns (LibraryEntry);
@@ -23,6 +26,7 @@ message LibraryEntry {
   int32 total_chapters = 5;
   int32 rating = 6; // 0 = not rated, otherwise 1-10
   int64 updated_at_unix = 7;
+  int64 version = 8; // grows by one on every saved change, set by the server
 }
 
 message GetLibraryRequest {
@@ -38,6 +42,8 @@ message AddToLibraryRequest {
   string status = 2; // defaults to plan_to_read
   int32 current_chapter = 3;
   int32 rating = 4; // 0 = not rated, otherwise 1-10
+  string source = 5;         // who made the change, as in UpdateProgressRequest
+  string origin_session = 6; // as in UpdateProgressRequest: not pushed back to it
 }
 
 // Fields that are not set keep their current value.
@@ -47,6 +53,9 @@ message UpdateProgressRequest {
   optional string status = 3;
   optional int32 rating = 4;
   string source = 5; // who made the change, e.g. "http:web" or "tcp:laptop"
+  // TCP session of the client that made the change; that session does not
+  // get the change pushed back to it.
+  string origin_session = 6;
 }
 
 message RemoveFromLibraryRequest {

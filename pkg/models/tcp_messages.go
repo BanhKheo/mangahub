@@ -2,14 +2,16 @@ package models
 
 // Message types of the TCP sync protocol.
 const (
-	SyncAuth     = "auth"     // client → server, first message
-	SyncProgress = "progress" // both ways
-	SyncPing     = "ping"     // client → server
-	SyncStatus   = "status"   // both ways
-	SyncWelcome  = "welcome"  // server → client, after a successful auth
-	SyncPong     = "pong"
-	SyncError    = "error"
-	SyncBye      = "bye" // server → client, before the server closes the connection
+	SyncAuth            = "auth"             // client → server, first message
+	SyncProgress        = "progress"         // client → server: save my progress
+	SyncProgressUpdated = "progress_updated" // server → client: another session changed progress
+	SyncProgressSaved   = "progress_saved"   // server → client: your progress message was saved
+	SyncPing            = "ping"             // client → server
+	SyncStatus          = "status"           // both ways
+	SyncWelcome         = "welcome"          // server → client, after a successful auth
+	SyncPong            = "pong"
+	SyncError           = "error"
+	SyncBye             = "bye" // server → client, before the server closes the connection
 )
 
 // SyncRequest is every message a TCP client sends.
@@ -32,9 +34,10 @@ type SyncWelcomeReply struct {
 	Devices   int    `json:"devices"` // connections this user has open, including this one
 }
 
-// ProgressUpdate is pushed to every device of a user when their progress changes.
+// ProgressUpdate is pushed to a user's other sessions after their progress
+// was saved; the session that made the change gets SyncProgressSaved instead.
 type ProgressUpdate struct {
-	Type          string `json:"type"` // "progress"
+	Type          string `json:"type"` // "progress_updated" or "progress_saved"
 	UserID        int64  `json:"user_id"`
 	Username      string `json:"username"`
 	MangaID       string `json:"manga_id"`
@@ -42,8 +45,11 @@ type ProgressUpdate struct {
 	Chapter       int32  `json:"chapter"`
 	TotalChapters int32  `json:"total_chapters"`
 	Status        string `json:"status"`
-	Source        string `json:"source"` // who made the change, e.g. "http:web" or "tcp:laptop"
+	Version       int64  `json:"version"` // grows by one per saved change: apply only newer versions
+	Source        string `json:"source"`  // who made the change, e.g. "http:tui" or "tcp:laptop"
 	Timestamp     int64  `json:"timestamp"`
+
+	OriginSession string `json:"-"` // the session that made the change: it is skipped
 }
 
 // SyncStatusReply answers a status request.

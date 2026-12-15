@@ -4,6 +4,9 @@ package mangahub.v1;
 
 option go_package = "mangahub/gen/mangahubpb;mangahubpb";
 
+// AuthService describes the backend's account API. Like LibraryService it is
+// implemented inside the Gin backend (backend/core), on the users table of the
+// backend's SQLite file, and is not served over the network.
 service AuthService {
   rpc Register(RegisterRequest) returns (AuthResponse);
   rpc Login(LoginRequest) returns (AuthResponse);

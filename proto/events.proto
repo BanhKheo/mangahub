@@ -6,19 +6,9 @@ option go_package = "mangahub/gen/mangahubpb;mangahubpb";
 
 import "library.proto";
 
-// Internal service: the HTTP, TCP and UDP servers each keep one Subscribe
-// stream open and fan the events out to their own clients. Only tokens with
-// the "service" or "admin" role may subscribe.
-service EventService {
-  rpc Subscribe(SubscribeRequest) returns (stream Event);
-}
-
-message SubscribeRequest {
-  string subscriber = 1; // name used in logs
-  // Replays the buffered events with a larger seq before streaming new ones,
-  // so a server that lost its stream does not miss events. 0 = new events only.
-  int64 after_seq = 2;
-}
+// Events travel on the backend's in-process event bus (backend/core): the
+// library service and the chapter release publish them, and the TCP, UDP and
+// WebSocket parts of the backend fan them out to their clients.
 
 enum EventType {
   EVENT_TYPE_UNSPECIFIED = 0;
@@ -40,6 +30,7 @@ message ProgressUpdated {
   string username = 2;
   LibraryEntry entry = 3;
   string source = 4;
+  string origin_session = 5; // TCP session that made the change, if any
 }
 
 message ChapterReleased {

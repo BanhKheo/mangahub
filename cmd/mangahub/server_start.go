@@ -11,50 +11,43 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
+	"mangahub/backend/app"
+	"mangahub/backend/catalog"
 	"mangahub/backend/config"
-	"mangahub/backend/grpcserver"
-	"mangahub/backend/httpserver"
-	"mangahub/backend/tcp"
-	"mangahub/backend/udp"
 	"mangahub/pkg/utils"
 )
 
 func serverStartCmd() *cobra.Command {
-	var grpcOnly, httpOnly, tcpOnly, udpOnly bool
+	var catalogOnly, backendOnly bool
 	cmd := &cobra.Command{
 		Use:   "start",
-		Short: "Start every server in this process (Ctrl+C stops them gracefully)",
-		Long: `Starts the gRPC core, the HTTP API (with WebSocket chat and web UI), the TCP
-sync server and the UDP notification server. Each still listens on its own
-port and they talk to each other over the network, exactly as when they run
-as separate programs (cmd/grpc-server, cmd/api-server, ...).
+		Short: "Start the catalog and the backend in this process (Ctrl+C stops them)",
+		Long: `A shortcut for development. For the demo, run the two programs separately
+so the gRPC call between them crosses a process boundary:
 
-Settings come from environment variables, see README.md: MANGAHUB_DB_PATH,
-MANGAHUB_DATA_DIR, MANGAHUB_HTTP_ADDR, MANGAHUB_JWT_SECRET, ...`,
+  go run ./cmd/catalog     # Catalog Service, gRPC :9092, catalog.db
+  go run ./cmd/backend     # Gin backend: HTTP+WS :8080, TCP :9090, UDP :9091, mangahub.db
+
+Even in one process they talk over the network, exactly as when separate.
+Settings come from environment variables, see README.md.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg := config.Load()
-			all := !grpcOnly && !httpOnly && !tcpOnly && !udpOnly
+			both := !catalogOnly && !backendOnly
 			ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			g, ctx := errgroup.WithContext(ctx)
 
-			fmt.Println("Starting MangaHub server components...")
-			if all || grpcOnly {
-				fmt.Printf("  gRPC core service   grpc://localhost%s  (database %s)\n", port(cfg.GRPCListen), cfg.DBPath)
-				g.Go(func() error { return named("gRPC core", grpcserver.Run(ctx, cfg, utils.NewLogger("grpc"))) })
+			fmt.Println("Starting MangaHub...")
+			if both || catalogOnly {
+				fmt.Printf("  Catalog Service     grpc://localhost%s  (database %s)\n", port(cfg.CatalogListen), cfg.CatalogDBPath)
+				g.Go(func() error { return named("catalog", catalog.Run(ctx, cfg, utils.NewLogger("catalog"))) })
 			}
-			if all || httpOnly {
-				fmt.Printf("  HTTP API + web UI   http://localhost%s/ui/\n", port(cfg.HTTPAddr))
-				fmt.Printf("  WebSocket chat      ws://localhost%s/ws/chat\n", port(cfg.HTTPAddr))
-				g.Go(func() error { return named("HTTP API", httpserver.Run(ctx, cfg, utils.NewLogger("http"))) })
-			}
-			if all || tcpOnly {
-				fmt.Printf("  TCP sync server     tcp://localhost%s\n", port(cfg.TCPAddr))
-				g.Go(func() error { return named("TCP sync", tcp.Run(ctx, cfg, utils.NewLogger("tcp"))) })
-			}
-			if all || udpOnly {
+			if both || backendOnly {
+				fmt.Printf("  Backend HTTP + UI   http://localhost%s/ui/  (database %s)\n", port(cfg.HTTPAddr), cfg.DBPath)
+				fmt.Printf("  WebSocket chat      ws://localhost%s/ws\n", port(cfg.HTTPAddr))
+				fmt.Printf("  TCP progress sync   tcp://localhost%s\n", port(cfg.TCPAddr))
 				fmt.Printf("  UDP notifications   udp://localhost%s\n", port(cfg.UDPAddr))
-				g.Go(func() error { return named("UDP notify", udp.Run(ctx, cfg, utils.NewLogger("udp"))) })
+				g.Go(func() error { return named("backend", app.Run(ctx, cfg, utils.NewLogger("backend"))) })
 			}
 			fmt.Printf("Admin account: %s (password from MANGAHUB_ADMIN_PASSWORD)\nPress Ctrl+C to stop.\n\n", cfg.AdminUser)
 			err := g.Wait()
@@ -64,10 +57,8 @@ MANGAHUB_DATA_DIR, MANGAHUB_HTTP_ADDR, MANGAHUB_JWT_SECRET, ...`,
 			return err
 		},
 	}
-	cmd.Flags().BoolVar(&grpcOnly, "grpc-only", false, "start only the gRPC core")
-	cmd.Flags().BoolVar(&httpOnly, "http-only", false, "start only the HTTP API")
-	cmd.Flags().BoolVar(&tcpOnly, "tcp-only", false, "start only the TCP sync server")
-	cmd.Flags().BoolVar(&udpOnly, "udp-only", false, "start only the UDP notification server")
+	cmd.Flags().BoolVar(&catalogOnly, "catalog-only", false, "start only the Catalog Service")
+	cmd.Flags().BoolVar(&backendOnly, "backend-only", false, "start only the backend")
 	return cmd
 }
 

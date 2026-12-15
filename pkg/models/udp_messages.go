@@ -1,26 +1,29 @@
 package models
 
 // Message types of the UDP notification protocol.
+// Every datagram carries one JSON object.
 const (
-	NotifyRegister     = "register"   // client → server
-	NotifyUnregister   = "unregister" // client → server
-	NotifyPing         = "ping"       // client → server, also keeps the registration alive
-	NotifyAck          = "ack"        // client → server, confirms a notification
-	NotifyTest         = "test"       // client → server: send me a test notification
-	NotifyRegistered   = "registered"
-	NotifyUnregistered = "unregistered"
+	NotifySubscribe    = "subscribe"   // client → server: record my address for new_chapter events
+	NotifyUnsubscribe  = "unsubscribe" // client → server: forget my address
+	NotifyRegister     = "register"    // older name of subscribe, still accepted
+	NotifyUnregister   = "unregister"  // older name of unsubscribe, still accepted
+	NotifyPing         = "ping"        // client → server, also keeps the subscription alive
+	NotifyAck          = "ack"         // client → server, confirms a notification
+	NotifyTest         = "test"        // client → server: send me a test notification
+	NotifyRegistered   = "subscribed"
+	NotifyUnregistered = "unsubscribed"
 	NotifyPong         = "pong"
 	NotifyError        = "error"
 
-	NotifyChapterRelease = "chapter_release" // Notification.Type
-	NotifyTestMessage    = "test"            // Notification.Type
+	NotifyChapterRelease = "new_chapter" // Notification.Type of a chapter release
+	NotifyTestMessage    = "test"        // Notification.Type
 )
 
 // NotifyRequest is every datagram a UDP client sends.
 type NotifyRequest struct {
 	Type  string `json:"type"`
-	Token string `json:"token,omitempty"` // register
-	All   bool   `json:"all,omitempty"`   // register: every release, not only the manga in my library
+	Token string `json:"token,omitempty"` // subscribe
+	All   bool   `json:"all,omitempty"`   // subscribe: every release, not only the manga in my library
 	ID    string `json:"id,omitempty"`    // ack
 }
 

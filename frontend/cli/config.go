@@ -27,7 +27,7 @@ func defaultConfig() cliConfig {
 	}
 	return cliConfig{
 		HTTPURL:  "http://localhost:8080",
-		GRPCAddr: "localhost:50051",
+		GRPCAddr: "localhost:9092",
 		TCPAddr:  "localhost:9090",
 		UDPAddr:  "localhost:9091",
 		Device:   strings.ToLower(device),

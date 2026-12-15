@@ -46,7 +46,7 @@ func TestAcceptanceHTTPServer(t *testing.T) {
 
 	t.Run("TC-HTTP-01 health reports ok", func(t *testing.T) {
 		var h map[string]any
-		if code := s.call(t, "GET", "/health", "", nil, &h); code != http.StatusOK || h["status"] != "ok" || h["core"] != "ok" {
+		if code := s.call(t, "GET", "/health", "", nil, &h); code != http.StatusOK || h["status"] != "ok" || h["catalog"] != "ok" {
 			t.Fatalf("health: %d %v", code, h)
 		}
 	})

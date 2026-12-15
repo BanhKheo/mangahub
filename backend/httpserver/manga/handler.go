@@ -9,15 +9,22 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	tokenauth "mangahub/backend/auth"
 	"mangahub/backend/httpserver/internal/httpx"
 	"mangahub/backend/httpserver/library"
 	pb "mangahub/gen/mangahubpb"
 )
 
 type handler struct {
-	catalog pb.MangaServiceClient
-	library pb.LibraryServiceClient
-	log     *slog.Logger
+	Deps
+	log *slog.Logger
+}
+
+// catalogContext bounds one call to the Catalog Service. When the catalog is
+// stopped the call fails with Unavailable or DeadlineExceeded within the
+// deadline, and the client gets a 503 instead of waiting.
+func (h *handler) catalogContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	return context.WithTimeout(ctx, h.Timeout)
 }
 
 // GET /manga?q=&genre=&status=&starts_with=&sort=&limit=&offset=
@@ -32,7 +39,9 @@ func (h *handler) searchManga(c *gin.Context) {
 	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	resp, err := h.catalog.SearchManga(ctx, &pb.SearchMangaRequest{
+	cctx, ccancel := h.catalogContext(ctx)
+	defer ccancel()
+	resp, err := h.Catalog.SearchManga(cctx, &pb.SearchMangaRequest{
 		Query: c.Query("q"), Genres: genres(c), Status: c.Query("status"),
 		StartsWith: c.Query("starts_with"), Sort: c.Query("sort"),
 		Limit: int32(limit), Offset: int32(offset),
@@ -55,7 +64,17 @@ func (h *handler) relatedManga(c *gin.Context) {
 	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	resp, err := h.catalog.RelatedManga(ctx, &pb.RelatedMangaRequest{Id: c.Param("id"), Limit: int32(limit), Offset: int32(offset)})
+	var exclude []string
+	if _, ok := httpx.Claims(c); ok {
+		if lib, err := h.Library.GetLibrary(ctx, &pb.GetLibraryRequest{}); err == nil {
+			for _, e := range lib.GetItems() {
+				exclude = append(exclude, e.GetMangaId())
+			}
+		}
+	}
+	cctx, ccancel := h.catalogContext(ctx)
+	defer ccancel()
+	resp, err := h.Catalog.RelatedManga(cctx, &pb.RelatedMangaRequest{Id: c.Param("id"), Limit: int32(limit), Offset: int32(offset), ExcludeIds: exclude})
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
@@ -74,7 +93,7 @@ func (h *handler) withEntries(ctx context.Context, c *gin.Context, list []*pb.Ma
 	if _, ok := httpx.Claims(c); !ok || len(items) == 0 {
 		return items
 	}
-	lib, err := h.library.GetLibrary(ctx, &pb.GetLibraryRequest{})
+	lib, err := h.Library.GetLibrary(ctx, &pb.GetLibraryRequest{})
 	if err != nil {
 		return items
 	}
@@ -106,14 +125,16 @@ func genres(c *gin.Context) []string {
 func (h *handler) getManga(c *gin.Context) {
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	m, err := h.catalog.GetManga(ctx, &pb.GetMangaRequest{Id: c.Param("id")})
+	cctx, ccancel := h.catalogContext(ctx)
+	defer ccancel()
+	m, err := h.Catalog.GetManga(cctx, &pb.GetMangaRequest{Id: c.Param("id")})
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
 	out := toManga(m)
 	if _, ok := httpx.Claims(c); ok {
-		if lib, err := h.library.GetLibrary(ctx, &pb.GetLibraryRequest{}); err == nil {
+		if lib, err := h.Library.GetLibrary(ctx, &pb.GetLibraryRequest{}); err == nil {
 			for _, e := range lib.GetItems() {
 				if e.GetMangaId() == m.GetId() {
 					entry := library.EntryFromProto(e)
@@ -125,11 +146,18 @@ func (h *handler) getManga(c *gin.Context) {
 	c.JSON(http.StatusOK, out)
 }
 
-// POST /manga/:id/release (admin): publishes the next chapter.
+// POST /api/admin/manga/:id/release (admin only): the demo chapter release.
+// The backend raises the chapter count with the UpdateChapters RPC, then the
+// subscribed TUI clients get a UDP new_chapter datagram.
 func (h *handler) releaseChapter(c *gin.Context) {
+	claims, _ := httpx.Claims(c)
+	if claims == nil || claims.Role != tokenauth.RoleAdmin {
+		httpx.Fail(c, http.StatusForbidden, "only an admin can release chapters")
+		return
+	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	m, err := h.catalog.ReleaseChapter(ctx, &pb.ReleaseChapterRequest{MangaId: c.Param("id")})
+	m, err := h.Releaser.ReleaseChapter(ctx, c.Param("id"), claims.Username)
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return

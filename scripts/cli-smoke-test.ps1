@@ -31,14 +31,15 @@ $exe = Join-Path $bin 'mangahub.exe'
 
 # Servers on spare ports with a throwaway database. The previous values are
 # restored at the end so your own shell keeps its settings.
-$envKeys = 'MANGAHUB_DB_PATH', 'MANGAHUB_DATA_DIR', 'MANGAHUB_GRPC_LISTEN', 'MANGAHUB_CORE_ADDR', 'MANGAHUB_HTTP_ADDR',
+$envKeys = 'MANGAHUB_DB_PATH', 'MANGAHUB_CATALOG_DB_PATH', 'MANGAHUB_DATA_DIR', 'MANGAHUB_CATALOG_LISTEN', 'MANGAHUB_CATALOG_ADDR', 'MANGAHUB_HTTP_ADDR',
     'MANGAHUB_TCP_ADDR', 'MANGAHUB_UDP_ADDR', 'MANGAHUB_JWT_SECRET', 'MANGAHUB_LOG_LEVEL'
 $savedEnv = @{}
 foreach ($k in $envKeys) { $savedEnv[$k] = [Environment]::GetEnvironmentVariable($k, 'Process') }
 $env:MANGAHUB_DB_PATH = Join-Path $tmp 'cli-test.db'
+$env:MANGAHUB_CATALOG_DB_PATH = Join-Path $tmp 'cli-test-catalog.db'
 $env:MANGAHUB_DATA_DIR = Join-Path $root 'data'
-$env:MANGAHUB_GRPC_LISTEN = ':50052'
-$env:MANGAHUB_CORE_ADDR = 'localhost:50052'
+$env:MANGAHUB_CATALOG_LISTEN = ':19092'
+$env:MANGAHUB_CATALOG_ADDR = 'localhost:19092'
 $env:MANGAHUB_HTTP_ADDR = ':18080'
 $env:MANGAHUB_TCP_ADDR = ':19090'
 $env:MANGAHUB_UDP_ADDR = ':19091'
@@ -48,7 +49,7 @@ $env:MANGAHUB_LOG_LEVEL = 'warn'
 # One CLI profile per user, pointing at those ports (UTF-8 without BOM).
 function New-Profile([string]$name) {
     $path = Join-Path $tmp "$name.json"
-    $json = '{"http_url":"http://localhost:18080","grpc_addr":"localhost:50052","tcp_addr":"localhost:19090","udp_addr":"localhost:19091","device":"' + $name + '-cli"}'
+    $json = '{"http_url":"http://localhost:18080","grpc_addr":"localhost:19092","tcp_addr":"localhost:19090","udp_addr":"localhost:19091","device":"' + $name + '-cli"}'
     [IO.File]::WriteAllText($path, $json)
     return $path
 }
@@ -82,8 +83,8 @@ try {
     $server = Start-Process -FilePath $exe -ArgumentList 'server', 'start' -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput (Join-Path $tmp 'server.out') -RedirectStandardError (Join-Path $tmp 'server.err')
 
-    # Ready means every port answers AND the HTTP API reaches the gRPC core:
-    # right after start the API may still be waiting to retry the core.
+    # Ready means every port answers AND the backend reaches the gRPC
+    # Catalog Service: right after start the catalog may still be loading.
     $ready = $false
     for ($i = 0; $i -lt 60 -and -not $ready; $i++) {
         Start-Sleep -Milliseconds 500
@@ -93,7 +94,7 @@ try {
         $ErrorActionPreference = 'Stop'
         try {
             $health = Invoke-RestMethod -Uri 'http://localhost:18080/health' -TimeoutSec 2
-            $ready = ($status -match 'all services reachable') -and ($health.core -eq 'ok')
+            $ready = ($status -match 'all services reachable') -and ($health.catalog -eq 'ok')
         } catch { $ready = $false }
     }
     if (-not $ready) {
@@ -105,7 +106,7 @@ try {
 
     # ---- general ----
     Check 'CLI-01' 'version'                               @('version') 0 'mangahub 1\.'
-    Check 'CLI-02' 'server status: all five services up'   @('--config', $alice, 'server', 'status') 0 'all services reachable'
+    Check 'CLI-02' 'server status: all services up'        @('--config', $alice, 'server', 'status') 0 'all services reachable'
     Check 'CLI-03' 'help lists the commands'               @('help') 0 'library'
 
     # ---- auth (HTTP) ----
@@ -139,7 +140,7 @@ try {
     Check 'CLI-27' 'manga info shows my progress'          @('--config', $alice, 'manga', 'info', 'one-piece') 0 'Your status'
 
     # ---- TCP sync ----
-    Check 'CLI-28' 'sync push over TCP'                    @('--config', $alice, 'sync', 'push', '--manga-id', 'one-piece', '--chapter', '1099') 0 'synced over TCP'
+    Check 'CLI-28' 'sync push over TCP'                    @('--config', $alice, 'sync', 'push', '--manga-id', 'one-piece', '--chapter', '1099') 0 'saved over TCP'
     Check 'CLI-29' 'sync push out of range fails'          @('--config', $alice, 'sync', 'push', '--manga-id', 'one-piece', '--chapter', '99999') 1 'out of range'
     Check 'CLI-30' 'sync status'                           @('--config', $alice, 'sync', 'status') 0 ''
 
@@ -156,8 +157,6 @@ try {
     Check 'CLI-36' 'grpc manga get'                        @('--config', $alice, 'grpc', 'manga', 'get', '--id', 'one-piece') 0 'GetManga via gRPC'
     Check 'CLI-37' 'grpc manga search'                     @('--config', $alice, 'grpc', 'manga', 'search', '--query', 'oda') 0 'SearchManga via gRPC'
     Check 'CLI-38' 'grpc manga get unknown id fails'       @('--config', $alice, 'grpc', 'manga', 'get', '--id', 'no-such-manga') 1 ''
-    Check 'CLI-39' 'grpc progress update'                  @('--config', $alice, 'grpc', 'progress', 'update', '--manga-id', 'one-piece', '--chapter', '1100') 0 'UpdateProgress via gRPC'
-    Check 'CLI-40' 'grpc library list'                     @('--config', $alice, 'grpc', 'library', 'list') 0 'one-piece|One Piece'
 
     # ---- admin ----
     Check 'CLI-41' 'a normal user cannot release'          @('--config', $alice, 'admin', 'release', '--manga-id', 'one-piece') 1 ''

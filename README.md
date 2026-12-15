@@ -1,237 +1,168 @@
 # MangaHub — Manga & Comic Tracking System
 
-Term project for Net-Centric Programming (IT096IU). MangaHub tracks the manga
-you read, keeps your reading progress in sync across your devices, notifies
-you when new chapters come out and lets readers chat. It is written in Go and
-uses all five required protocols, each for the job it suits:
+Term project for Net-Centric Programming (IT096IU), spec v3.0. MangaHub tracks
+the manga you read, syncs your progress between your sessions, notifies you
+of new chapters and lets readers chat. It is written in Go and runs as three
+programs:
 
-| Protocol  | Used for                                              | Port  | Code |
-|-----------|-------------------------------------------------------|-------|------|
-| gRPC      | Core service: owns the database, serves every other server; event stream | 50051 | [backend/grpcserver](backend/grpcserver) |
-| HTTP      | REST API (Gin, JWT), web UI                           | 8080  | [backend/httpserver](backend/httpserver) |
-| WebSocket | Real-time chat with a room per manga                  | 8080 (`/ws/chat`) | [backend/httpserver/websocket](backend/httpserver/websocket) |
-| TCP       | Progress sync between a user's devices                | 9090  | [backend/tcp](backend/tcp) |
-| UDP       | Chapter release notifications with acknowledgements   | 9091  | [backend/udp](backend/udp) |
+| Program | Command | What it does | Ports |
+|---------|---------|--------------|-------|
+| Catalog Service | `go run ./cmd/catalog` | gRPC service that owns the manga data (`catalog.db`) | 9092 (gRPC) |
+| Backend | `go run ./cmd/backend` | Gin REST API + WebSocket chat, TCP progress sync, UDP notifications; owns users, libraries and history (`mangahub.db`); asks the catalog over gRPC | 8080 (HTTP, `/ws`), 9090 (TCP), 9091 (UDP) |
+| TUI | `go run ./cmd/tui` | the client, built with [tview](https://github.com/rivo/tview); one per user or session | — |
 
 ```
-   CLI / browser                                    ┌──────────────────────────┐
- ────────────────                                   │ gRPC core (grpc-server)  │
-  HTTP + WebSocket ──► api-server  ──gRPC calls──►  │  Auth, Manga, Library    │
-  TCP (JSON lines) ──► tcp-server  ──gRPC calls──►  │  services ── SQLite      │
-  UDP datagrams    ──► udp-server  ◄─event stream─  │  EventService (stream)   │
-  gRPC (direct)    ─────────────────────────────►   └──────────────────────────┘
+  TUI ──HTTP /api/...──────────►┌────────── backend ───────────┐          ┌── catalog ──┐
+      ──WebSocket /ws──────────►│ Gin HTTP + WS     :8080      │──gRPC───►│ MangaService│
+      ──TCP JSON lines─────────►│ TCP sync          :9090      │ deadline │ :9092       │
+      ◄─UDP datagrams──────────►│ UDP notify        :9091      │  3 s     │ catalog.db  │
+                                │ in-process event bus         │          └─────────────┘
+                                │ mangahub.db (users, library) │
+                                └──────────────────────────────┘
 ```
 
-The gRPC core is the only program that opens the SQLite database. The HTTP,
-TCP and UDP servers call it for every read and write, and each keeps an
-`EventService.Subscribe` stream open to hear about changes: when a user's
-progress changes (from any protocol) the TCP server pushes it to all of that
-user's devices; when an admin releases a chapter, the UDP server notifies the
-followers and the chat announces it. See [docs/architecture.md](docs/architecture.md).
+Inside the backend one event bus connects the parts: a saved progress change
+is pushed over TCP to the user's *other* sessions, and an admin's chapter
+release is sent over UDP to followers and announced in chat. Details:
+[docs/architecture.md](docs/architecture.md).
 
-## Requirements
+## Prerequisites
 
-- Go 1.26 or newer (`go version`). No C compiler is needed: the SQLite driver
-  ([modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)) is pure Go.
-- Optional: Docker, to run each server in its own container.
+- Go 1.26 or newer (`go version`). No C compiler: the SQLite driver is pure Go.
+- A terminal at least 100 columns wide for the TUI. In the VS Code terminal F1
+  is taken by VS Code: use Alt+1 … Alt+5 instead of F1 … F5.
+- Optional: Docker Desktop, to run the catalog and the backend in containers.
 - Optional: `protoc` with `protoc-gen-go` and `protoc-gen-go-grpc`, only to
-  change a schema in [proto/](proto). See [how to regenerate the Go code](docs/api.md#regenerating-the-go-contract).
+  change [proto/](proto) (`make proto`).
 
-## Quick start
+## Run it: three commands, three terminals
 
-All commands run from this folder. You need two terminals: one runs the
-servers, the other runs the CLI.
-
-**Terminal 1: start the servers.** Pick **one** of the two options. Both use
-ports 50051, 8080, 9090 and 9091/udp, so running both at once fails with
-`ports are not available` / `Only one usage of each socket address`.
-
-| Option | Command | Stop with |
-|--------|---------|-----------|
-| A. Local (one process) | `go run ./cmd/mangahub server start` | Ctrl+C |
-| B. Docker (one container per server) | `docker compose up --build` | Ctrl+C, then `docker compose down` |
-
-The backend and the web UI are now running. Open http://localhost:8080/ui/
-in a browser; the UI is served by the HTTP API server, so there is nothing
-else to start.
-
-**Terminal 2: use the CLI.** It only talks to the running servers. Do not run
-`server start` here.
-
-```powershell
-go build -o bin/ ./cmd/...                    # builds bin\mangahub.exe and the servers
-.\bin\mangahub.exe server status              # all five services should be Online
-.\bin\mangahub.exe auth register --username alice --email alice@example.com
-.\bin\mangahub.exe manga search "one piece"
-.\bin\mangahub.exe library add --manga-id one-piece --status reading
-.\bin\mangahub.exe progress update --manga-id one-piece --chapter 1095
-```
-
-On Linux, macOS or Git Bash, write `bin/mangahub` instead of `.\bin\mangahub.exe`.
-
-**Admin account.** The admin is created only when the database is first created:
-
-- Option A: the database is `mangahub.db`, and the admin is `admin` / `admin123`.
-- Option B: the database is on the Docker volume `db`. Docker Compose reads
-  `MANGAHUB_ADMIN_USER`, `MANGAHUB_ADMIN_PASSWORD` and `MANGAHUB_JWT_SECRET`
-  from a `.env` file in this folder, if one exists (it is gitignored). Without
-  a `.env` file, the admin is `admin` / `admin123`. With one, the admin uses
-  the password in `.env`.
-
-```powershell
-.\bin\mangahub.exe auth login --username admin    # type the password when asked
-```
-
-To change the admin password later, edit `.env`, then recreate the volume
-with `docker compose down -v` and `docker compose up --build`. **Warning:**
-`down -v` deletes the volume, so every user, library and progress entry in
-the Docker database is lost.
-
-### Running the servers separately
-
-To run the four network servers independently, start each command in its own terminal.
+From this folder:
 
 ```sh
-go run ./cmd/grpc-server
-go run ./cmd/api-server
-go run ./cmd/tcp-server
-go run ./cmd/udp-server
+go run ./cmd/catalog     # terminal 1: catalog on :9092, loads data/*.json the first time
+go run ./cmd/backend     # terminal 2: HTTP :8080, TCP :9090, UDP :9091
+go run ./cmd/tui         # terminal 3 (and 4, 5 ... for more users)
 ```
 
-Docker does the same thing: `docker compose up --build` runs one container
-per server. Only one of these ways can run at a time.
+Or with Docker (catalog and backend in two containers; the TUI runs on the host):
 
-### Without make (Windows PowerShell)
+```sh
+docker compose up --build -d
+go run ./cmd/tui
+docker compose down          # stop; add -v to also delete both databases
+```
 
-| Makefile target | PowerShell |
-|-----------------|------------|
-| `make run`      | `go run ./cmd/mangahub server start` |
-| `make build`    | `go build -o bin/ ./cmd/...` |
-| `make test`     | `go vet ./... ; go test ./...` |
-| `make acceptance` | `powershell -ExecutionPolicy Bypass -File scripts\run-tests.ps1` |
-| `make data`     | `go run ./cmd/mangadex-import -count 100 -out data/mangadex.json` |
+Quick local alternative: `go run ./cmd/mangahub server start` runs the catalog
+and the backend in one process (still talking over gRPC).
 
-## Using the CLI
+TUI flags: `-http http://localhost:8080 -tcp localhost:9090 -udp localhost:9091 -device laptop`.
 
-`mangahub <command> <subcommand> [flags]` — `mangahub help` lists everything.
-Two users on one computer use profiles: `mangahub -p bob auth login --username bob`.
+### Ports
 
-| Command | Protocol | What it does |
-|---------|----------|--------------|
-| `auth register / login / logout / status` | HTTP | Accounts; the token is saved in `~/.mangahub/<profile>.json` |
-| `manga search <q> [--genre --status]`, `manga list`, `manga info <id>` | HTTP | Browse the catalog |
-| `library add / list / update / remove` | HTTP | Your reading list |
-| `progress update --manga-id <id> --chapter <n>` | HTTP | Saves progress; your synced devices see it |
-| `sync connect` | TCP | Stay connected and print progress updates from your other devices live |
-| `sync push --manga-id <id> --chapter <n>` | TCP | Send progress over the TCP connection |
-| `notify subscribe [--all]`, `notify test` | UDP | Receive chapter release notifications |
-| `chat join [--manga-id <id>]`, `chat send`, `chat history` | WebSocket | Chat; `/help` inside the chat lists `/users`, `/pm`, `/manga`, ... |
-| `grpc manga get / search`, `grpc progress update`, `grpc library list` | gRPC | Call the core directly |
-| `admin release --manga-id <id>` | HTTP → gRPC → UDP | Admin: publish the next chapter |
-| `server start / status` | all | Run every server, or check that each one answers |
+| Port | Protocol | Server |
+|------|----------|--------|
+| 8080 | HTTP REST (`/api/...`), WebSocket (`/ws`), web UI (`/ui/`) | backend |
+| 9090 | TCP, newline-delimited JSON | backend |
+| 9091 | UDP, JSON datagrams | backend |
+| 9092 | gRPC | catalog |
 
-A full walkthrough for the live demo is in [docs/demo.md](docs/demo.md).
+## Demo accounts
+
+| User | Password | How it exists |
+|------|----------|---------------|
+| `admin` | `admin123` | created by the backend on first start (`MANGAHUB_ADMIN_USER` / `MANGAHUB_ADMIN_PASSWORD`) |
+| `alice` (`alice@example.com`) | `alice2026` | register in the TUI login form |
+| `bob` (`bob@example.com`) | `bob2026x` | register in the TUI login form |
+
+Passwords need 8–72 characters with a letter and a digit; usernames 3–30
+characters of letters, digits and `_`.
+
+## Using the TUI
+
+| Key | Screen |
+|-----|--------|
+| F1 / Alt+1 | Help and the state of every connection |
+| F2 / Alt+2 | Manga search; Enter opens details: `a` add to library, `u` update chapter, `r` release a chapter (admin) |
+| F3 / Alt+3 | Library: `u` chapter, `s` status, `g` reload; changes from your other sessions appear live (TCP) |
+| F4 / Alt+4 | Chat rooms: `general` or a manga id (WebSocket) |
+| F5 / Alt+5 | Subscribe to new-chapter notifications (UDP) |
+| Ctrl+L / Ctrl+C | Log out / quit |
+
+The status bar shows HTTP, the catalog (via `/api/health`), TCP, UDP and
+WebSocket at all times. The walkthrough for the live demo is in
+[docs/live-demo-script.vi.md](docs/live-demo-script.vi.md).
 
 ## Configuration
 
-Servers read environment variables ([backend/config](backend/config/config.go)):
+Copy [.env.example](.env.example) to `.env` (gitignored). Docker Compose reads
+it; for `go run`, set the variables in your shell. Every variable has a default.
 
-| Variable | Default | Meaning |
+| Variable | Default | Used by |
 |----------|---------|---------|
-| `MANGAHUB_GRPC_LISTEN` | `:50051` | gRPC core listen address |
-| `MANGAHUB_CORE_ADDR` | `localhost:50051` | where the other servers reach the core |
-| `MANGAHUB_HTTP_ADDR` | `:8080` | REST API, WebSocket and web UI |
-| `MANGAHUB_TCP_ADDR` | `:9090` | TCP sync server |
-| `MANGAHUB_UDP_ADDR` | `:9091` | UDP notification server |
-| `MANGAHUB_DB_PATH` | `mangahub.db` | SQLite file (core only) |
-| `MANGAHUB_DATA_DIR` | `data` | manga JSON files loaded on start |
-| `MANGAHUB_JWT_SECRET` | `mangahub-dev-secret` | shared by every server; **change it outside a demo** |
-| `MANGAHUB_ADMIN_USER` / `MANGAHUB_ADMIN_PASSWORD` | `admin` / `admin123` | admin created on first start |
-| `MANGAHUB_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
-
-The CLI keeps its server addresses in its profile: `mangahub config show`,
-`mangahub config set http_url http://192.168.1.10:8080`.
-
-## Manga data
-
-| Source | File | How |
-|--------|------|-----|
-| Manual entry | [data/manga.json](data/manga.json) | 82 series: 27 shounen, 19 shoujo, 19 seinen, 17 josei. Chapter counts of ongoing series are approximate. |
-| MangaDex API | [data/mangadex.json](data/mangadex.json) | 100 more series from the public API: `go run ./cmd/mangadex-import` |
-| Scraping practice | [data/practice/quotes.json](data/practice/quotes.json) | quotes.toscrape.com and httpbin.org: `go run ./cmd/scrape-practice` (not loaded into the catalog) |
-
-Every `data/*.json` file is loaded on start; ids already in the database are
-skipped, so restarts keep runtime changes such as released chapters. A test
-([pkg/catalogseed/seed_test.go](pkg/catalogseed/seed_test.go)) fails if a data
-file has an invalid entry.
+| `MANGAHUB_JWT_SECRET` | `mangahub-dev-secret` | both servers; **change it outside a demo** |
+| `MANGAHUB_CATALOG_LISTEN` / `MANGAHUB_CATALOG_DB_PATH` | `:9092` / `catalog.db` | catalog |
+| `MANGAHUB_DATA_DIR` | `data` | catalog (seed files) |
+| `MANGAHUB_CATALOG_ADDR` / `MANGAHUB_CATALOG_TIMEOUT` | `localhost:9092` / `3s` | backend |
+| `MANGAHUB_HTTP_ADDR` / `MANGAHUB_TCP_ADDR` / `MANGAHUB_UDP_ADDR` | `:8080` / `:9090` / `:9091` | backend |
+| `MANGAHUB_DB_PATH` | `mangahub.db` | backend |
+| `MANGAHUB_ADMIN_USER` / `MANGAHUB_ADMIN_PASSWORD` | `admin` / `admin123` | backend, first start only |
+| `MANGAHUB_TUI_HTTP` / `MANGAHUB_TUI_TCP` / `MANGAHUB_TUI_UDP` | localhost defaults | TUI |
+| `MANGAHUB_LOG_LEVEL` | `info` | all |
 
 ## Tests
 
 ```sh
-go test ./...
-powershell -ExecutionPolicy Bypass -File scripts\run-tests.ps1   # everything + CLI checks, writes test-report.txt
+go test ./...                                                    # about 30 s
+go test -race ./...                                              # needs gcc (cgo)
+powershell -ExecutionPolicy Bypass -File scripts\run-tests.ps1   # + CLI smoke test, writes test-report.txt
 ```
 
-[docs/testcases.md](docs/testcases.md) lists every numbered case (TC-AUTH-01 ... and CLI-01 ...) and how to run one area.
-
-- [tests/e2e](tests/e2e): 138 numbered acceptance cases grouped by feature and protocol, using real servers on temporary ports.
-- [scripts/cli-smoke-test.ps1](scripts/cli-smoke-test.ps1): runs 50 real `mangahub` CLI commands against freshly started servers.
-- [backend/grpcserver](backend/grpcserver/core_test.go): every gRPC method through a real gRPC connection, including auth, validation and event replay.
-- [pkg/catalogseed](pkg/catalogseed/seed_test.go), [backend/auth](backend/auth/auth_test.go), [pkg/utils](pkg/utils/validate_test.go): data files, tokens, passwords, validation.
+- [tests/e2e](tests/e2e): numbered acceptance cases against real servers on
+  temporary ports, including catalog failure and restart, and
+  [tui_test.go](tests/e2e/tui_test.go), which drives two TUIs on a simulated
+  screen through login, search, add, update with TCP sync, a UDP notice and chat.
+- [backend/catalog](backend/catalog/catalog_test.go), [backend/core](backend/core/core_test.go):
+  catalog store and RPCs, auth, library, versions, events, catalog-down behaviour.
+- [docs/testcases.md](docs/testcases.md) lists the cases.
 
 ## Project structure
 
 ```text
-frontend/
-  frontend/web/static/          browser UI with auth, manga, library and chat features
-  cli/                 terminal commands and output
-    api/               REST operations and Go response types by feature
-backend/
-  httpserver/          Gin server, root router and health endpoint
-    auth/              routes.go, handler.go, dto.go, mapper.go and JWT middleware
-    manga/             catalog HTTP routes, handlers and JSON representation
-    library/           reading list and progress HTTP API
-    websocket/         chat connection lifecycle and rooms
-  grpcserver/          gRPC registration, startup and request interceptors
-    auth/ manga/ library/ events/   implementations of the four gRPC services
-    internal/storage/              SQLite schema and queries used by these services
-  tcp/ udp/            progress sync and chapter notifications
-  auth/ config/        shared token verification, passwords and server settings
-  eventstream/         reconnect and replay for the three event subscribers
-cmd/                   executable entry points and data import tools
-proto/                 source contracts by gRPC service
-gen/mangahubpb/        generated protobuf messages, clients and server interfaces
-pkg/                   gRPC client, protocol models, seed loader and utilities
-tests/e2e/             cross-server acceptance tests
-data/                  seed catalogs
-docs/                  API, architecture, protocols and demo
+cmd/catalog  cmd/backend  cmd/tui   the three programs
+cmd/mangahub                        older cobra CLI + "server start" (both servers in one process)
+backend/catalog/      gRPC MangaService, catalog.db, seed, interceptors
+backend/core/         auth, library, history, release, event bus; store/ = mangahub.db
+backend/httpserver/   Gin routes (/api/...), WebSocket chat and notifications, health
+backend/tcp/ backend/udp/           progress sync and chapter notifications
+backend/app/          wires the backend parts into one process
+frontend/tui/         tview screens; client/ = HTTP, TCP, UDP, WebSocket clients
+frontend/web/ frontend/cli/         extra clients (browser UI, CLI)
+proto/ gen/mangahubpb/              gRPC contracts and generated code
+pkg/                  shared models, gRPC client, seed loader, utilities
+tests/e2e/            acceptance tests
+data/                 seed manga (data/manga.json, data/mangadex.json)
 ```
 
-To trace a login, start with the [web form](frontend/web/static/auth/view.js),
-then open the [web API call](frontend/web/static/auth/api.js), the
-[Gin auth package](backend/httpserver/auth), the [gRPC auth service](backend/grpcserver/auth/service.go)
-and the [SQLite account queries](backend/grpcserver/internal/storage/user/accounts.go).
+## Limitations
 
-The assignment places user and library data on the Gin backend and manga in a
-separate catalog service. This implementation stores all three in the gRPC
-core's SQLite database. See the [assignment requirements](README.requirements.vi.md).
-
-## Bonus features
-
-| Feature (spec) | Where |
-|----------------|-------|
-| gRPC streaming — server-side stream for real-time updates | `EventService.Subscribe`, with replay of missed events after a reconnect |
-| WebSocket room management — a chat room per manga | [backend/httpserver/websocket/hub.go](backend/httpserver/websocket/hub.go) |
-| UDP delivery confirmation — acks and retries | [backend/udp/delivery.go](backend/udp/delivery.go) |
-| Health checks for all services | `GET /health`, gRPC health service, TCP/UDP ping, `mangahub server status` |
-| Graceful shutdown for all servers | Ctrl+C: TCP clients get `bye`, gRPC streams close, HTTP drains |
-| Docker Compose multi-service setup | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) |
-| Environment configuration | [backend/config](backend/config/config.go) |
-| Input sanitization | validation in the core, length limits, parameterized SQL, escaped output in the web UI |
+- One backend instance: the event bus is in memory, so two backends would not
+  see each other's events. TCP clients reconnect after a backend restart, and
+  a reconnecting session reloads its library to catch up.
+- When the catalog is down, manga search and details answer 503 ("the catalog
+  service is unavailable, try again shortly") after at most the timeout;
+  login, the library list (titles fall back to ids) and chat in `general` keep
+  working. Saving progress needs the catalog to check the chapter range.
+- UDP notifications are acknowledged and resent, but a client that is offline
+  when a chapter is released does not get it later.
+- The admin release endpoint (`POST /api/admin/manga/:id/release`) exists for
+  the demo; there is no other way to add chapters.
+- Chapter counts of ongoing series in the seed data are approximate.
 
 ## Documentation
 
-- [docs/architecture.md](docs/architecture.md) — components, data flows, database, concurrency, failure handling
-- [docs/api.md](docs/api.md) — REST endpoints and gRPC services
-- [docs/protocols.md](docs/protocols.md) — TCP, UDP and WebSocket message formats
-- [docs/demo.md](docs/demo.md) — demo script
+- [docs/architecture.md](docs/architecture.md): components, data ownership, flows, failures
+- [docs/api.md](docs/api.md): REST endpoints and the gRPC service
+- [docs/protocols.md](docs/protocols.md): TCP, UDP and WebSocket messages
+- [docs/live-demo-script.vi.md](docs/live-demo-script.vi.md): live demo script (Vietnamese)
+- [docs/giai-thich-project.vi.md](docs/giai-thich-project.vi.md): how the project works, step by step along the demo, with likely questions (Vietnamese)

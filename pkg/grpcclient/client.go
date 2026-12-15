@@ -1,5 +1,5 @@
-// Package grpcclient connects the HTTP, TCP and UDP servers (and the CLI) to
-// the gRPC core.
+// Package grpcclient connects the Gin backend (and the CLI's grpc commands)
+// to the Catalog Service.
 package grpcclient
 
 import (
@@ -14,49 +14,44 @@ import (
 	pb "mangahub/gen/mangahubpb"
 )
 
-// Client bundles the generated clients of every core service.
+// Client holds the generated clients of the Catalog Service.
 type Client struct {
-	conn    *grpc.ClientConn
-	Auth    pb.AuthServiceClient
-	Manga   pb.MangaServiceClient
-	Library pb.LibraryServiceClient
-	Events  pb.EventServiceClient
-	Health  healthpb.HealthClient
+	conn   *grpc.ClientConn
+	Manga  pb.MangaServiceClient
+	Health healthpb.HealthClient
 }
 
-// Dial prepares a connection to the core at addr. It does not wait for the
-// core to be up: calls made while it is down fail with codes.Unavailable,
-// and the connection recovers on its own when the core comes back.
+// Dial prepares a connection to the catalog at addr. It does not wait for
+// the catalog to be up: calls made while it is down fail with
+// codes.Unavailable (or DeadlineExceeded when the caller's deadline passes
+// first), and the connection recovers on its own when the catalog is back.
 func Dial(addr string) (*Client, error) {
 	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		return nil, fmt.Errorf("dial core %s: %w", addr, err)
+		return nil, fmt.Errorf("dial catalog %s: %w", addr, err)
 	}
 	return &Client{
-		conn:    conn,
-		Auth:    pb.NewAuthServiceClient(conn),
-		Manga:   pb.NewMangaServiceClient(conn),
-		Library: pb.NewLibraryServiceClient(conn),
-		Events:  pb.NewEventServiceClient(conn),
-		Health:  healthpb.NewHealthClient(conn),
+		conn:   conn,
+		Manga:  pb.NewMangaServiceClient(conn),
+		Health: healthpb.NewHealthClient(conn),
 	}, nil
 }
 
 func (c *Client) Close() error { return c.conn.Close() }
 
-// WithToken attaches a user's JWT to the outgoing call.
+// WithToken attaches a JWT to the outgoing call.
 func WithToken(ctx context.Context, token string) context.Context {
 	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token)
 }
 
-// Ping asks the core's health service whether it is serving.
+// Ping asks the catalog's health service whether it is serving.
 func (c *Client) Ping(ctx context.Context) error {
 	resp, err := c.Health.Check(ctx, &healthpb.HealthCheckRequest{})
 	if err != nil {
 		return err
 	}
 	if resp.GetStatus() != healthpb.HealthCheckResponse_SERVING {
-		return fmt.Errorf("core is %s", resp.GetStatus())
+		return fmt.Errorf("catalog is %s", resp.GetStatus())
 	}
 	return nil
 }

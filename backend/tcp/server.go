@@ -1,7 +1,8 @@
-// Package tcp implements the progress sync server. Clients keep a TCP
-// connection open and exchange newline-delimited JSON. Whenever a user's
-// progress changes — through HTTP, gRPC or another TCP device — every device
-// of that user receives the update.
+// Package tcp implements the progress sync server, part of the Gin backend
+// process. Clients keep a TCP connection open and exchange newline-delimited
+// JSON (TCP is a byte stream, so the newline frames each message). Whenever
+// a user's progress is saved — through HTTP or a TCP message — the user's
+// other sessions receive a progress_updated message.
 package tcp
 
 import (
@@ -13,9 +14,8 @@ import (
 	"sync"
 
 	"mangahub/backend/auth"
-	"mangahub/backend/config"
-	"mangahub/backend/eventstream"
-	"mangahub/pkg/grpcclient"
+	"mangahub/backend/core"
+	pb "mangahub/gen/mangahubpb"
 	"mangahub/pkg/models"
 )
 
@@ -26,9 +26,10 @@ type ProgressSyncServer struct {
 	MaxConns  int
 	Broadcast chan models.ProgressUpdate // updates waiting to be sent to their user's devices
 
-	core   *grpcclient.Client
-	tokens *auth.TokenManager
-	log    *slog.Logger
+	library pb.LibraryServiceClient
+	events  *core.Broker
+	tokens  *auth.TokenManager
+	log     *slog.Logger
 
 	mu          sync.Mutex
 	connections map[string]*client    // by session id
@@ -36,11 +37,12 @@ type ProgressSyncServer struct {
 	wg          sync.WaitGroup
 }
 
-func New(core *grpcclient.Client, tokens *auth.TokenManager, log *slog.Logger) *ProgressSyncServer {
+func New(library pb.LibraryServiceClient, events *core.Broker, tokens *auth.TokenManager, log *slog.Logger) *ProgressSyncServer {
 	return &ProgressSyncServer{
 		MaxConns:    DefaultMaxConns,
 		Broadcast:   make(chan models.ProgressUpdate, 256),
-		core:        core,
+		library:     library,
+		events:      events,
 		tokens:      tokens,
 		log:         log,
 		connections: map[string]*client{},
@@ -48,25 +50,11 @@ func New(core *grpcclient.Client, tokens *auth.TokenManager, log *slog.Logger) *
 	}
 }
 
-// Run connects to the core and serves on cfg.TCPAddr until ctx is cancelled.
-func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
-	core, err := grpcclient.Dial(cfg.CoreAddr)
-	if err != nil {
-		return err
-	}
-	defer core.Close()
-	ln, err := net.Listen("tcp", cfg.TCPAddr)
-	if err != nil {
-		return fmt.Errorf("listen %s: %w", cfg.TCPAddr, err)
-	}
-	return New(core, auth.NewTokenManager(cfg.JWTSecret, auth.TokenTTL), log).Serve(ctx, ln)
-}
-
 // Serve accepts connections on ln until ctx is cancelled, then says bye to
 // every client and waits for their handlers to finish.
 func (s *ProgressSyncServer) Serve(ctx context.Context, ln net.Listener) error {
 	s.log.Info("TCP sync server listening", "addr", ln.Addr().String(), "max_conns", s.MaxConns)
-	go eventstream.Subscribe(ctx, s.core.Events, "tcp-server", s.tokens, s.log, s.onEvent(ctx))
+	go s.events.Follow(ctx, "tcp", s.onEvent(ctx))
 	go s.broadcastLoop(ctx)
 	go func() {
 		<-ctx.Done()

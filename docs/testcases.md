@@ -21,22 +21,23 @@ powershell -ExecutionPolicy Bypass -File scripts\run-tests.ps1
 | Plain Go | `go test ./...` (about 30 s) |
 
 - **TC-...** cases are grouped by feature under [tests/e2e](../tests/e2e).
-  Each test starts the gRPC core, HTTP/WebSocket, TCP and UDP servers on random
-  ports with a temporary database, so they never touch `mangahub.db` and can
-  run while your own servers are up.
+  Each test starts the Catalog Service (gRPC) and the backend (HTTP/WebSocket,
+  TCP, UDP) on random ports with temporary databases, so they never touch
+  `mangahub.db` or `catalog.db` and can run while your own servers are up.
 - **CLI-...** checks are in [scripts/cli-smoke-test.ps1](../scripts/cli-smoke-test.ps1).
-  It builds `mangahub.exe`, starts `mangahub server start` on ports 18080,
-  19090, 19091 and 50052 with a throwaway database and the real `data/`
+  It builds `mangahub.exe`, starts `mangahub server start` (catalog and
+  backend in one process) on ports 18080, 19090, 19091 and 19092 with
+  throwaway databases and the real `data/`
   catalog, and runs the commands from the README. Your `~/.mangahub` profiles
   are not used.
 - The protocol flow tests in [tests/e2e](../tests/e2e) and the tests for
-  [core](../backend/grpcserver/core_test.go), [auth](../backend/auth/auth_test.go),
+  [catalog](../backend/catalog/catalog_test.go), [core](../backend/core/core_test.go), [auth](../backend/auth/auth_test.go),
   [manga](../pkg/catalogseed/seed_test.go), and [utils](../pkg/utils/validate_test.go)
   run as well.
 
 The TC cases use a small catalog of 7 series, one per publication status:
-`one-piece` (ongoing, 1100 chapters), `frieren` (ongoing, unknown chapter
-count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
+`one-piece` (ongoing, 1100 chapters), `frieren` (ongoing, 0 chapters listed, so only chapter 0 is valid),
+`death-note` and `fruits-basket` (completed), `berserk` and `nana`
 (hiatus), `dead-tube` (cancelled).
 
 ## When the grader's list has a case that is not here
@@ -64,7 +65,7 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | TC-AUTH-09 | login with username returns a working token |
 | TC-AUTH-10 | login with email works |
 | TC-AUTH-11 | wrong password is 401 |
-| TC-AUTH-12 | unknown account is 404 |
+| TC-AUTH-12 | unknown account is 401, the same answer as a wrong password |
 | TC-AUTH-13 | missing login fields are 400 |
 | TC-AUTH-14 | GET /auth/me returns the token's user |
 | TC-AUTH-15 | bad tokens are 401 |
@@ -104,7 +105,7 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | TC-LIB-05 | adding the same manga twice is 409 |
 | TC-LIB-06 | adding an unknown manga is 404 |
 | TC-LIB-07 | invalid add requests are 400 |
-| TC-LIB-08 | unknown chapter count allows any chapter up to 100000 |
+| TC-LIB-08 | a manga listing 0 chapters accepts only chapter 0 |
 | TC-LIB-09 | list returns every entry with a total |
 | TC-LIB-10 | list filtered by status |
 | TC-LIB-11 | progress update on a planned manga moves it to reading |
@@ -140,12 +141,12 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | TC-TCP-05 | invalid, expired and service tokens are refused |
 | TC-TCP-06 | bad messages after auth get an error but keep the connection |
 | TC-TCP-07 | status reports the session |
-| TC-TCP-08 | a progress update reaches every device of the user, sender included |
+| TC-TCP-08 | a progress update reaches the user's other sessions only |
 | TC-TCP-09 | progress with a status |
 | TC-TCP-10 | invalid progress is rejected and not stored |
-| TC-TCP-11 | updates from HTTP and gRPC reach TCP devices |
+| TC-TCP-11 | updates from both HTTP routes reach TCP sessions |
 | TC-TCP-12 | device count follows connects and disconnects |
-| TC-TCP-13 | ten devices of one user all receive the update |
+| TC-TCP-13 | the nine other sessions of one user receive the update |
 | TC-TCP-14 | concurrent users only receive their own updates |
 | TC-TCP-15 | an oversized line drops only that client |
 | TC-TCP-16 | abrupt disconnects do not break the server |
@@ -155,10 +156,10 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | ID | Case |
 |----|------|
 | TC-UDP-01 | ping is answered without registration |
-| TC-UDP-02 | registration with a bad token is refused |
+| TC-UDP-02 | a subscription with a bad token is refused |
 | TC-UDP-03 | invalid JSON and unknown types get an error |
-| TC-UDP-04 | test before registering asks to register |
-| TC-UDP-05 | registration confirms the user and the scope |
+| TC-UDP-04 | test before subscribing asks to subscribe |
+| TC-UDP-05 | a subscription (old name: register) confirms the user and the scope |
 | TC-UDP-06 | test notification round trip |
 | TC-UDP-07 | release notification has every field |
 | TC-UDP-08 | every follower receives the release |
@@ -197,13 +198,12 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | ID | Case |
 |----|------|
 | TC-GRPC-01 | health check reports SERVING |
-| TC-GRPC-02 | GetManga and SearchManga need no token |
+| TC-GRPC-02 | GetManga and SearchManga answer the backend |
 | TC-GRPC-03 | status codes: NotFound, InvalidArgument |
-| TC-GRPC-04 | library methods need a token (Unauthenticated) |
-| TC-GRPC-05 | an HTTP login token works over gRPC |
-| TC-GRPC-06 | gRPC progress update is visible over HTTP |
-| TC-GRPC-07 | users cannot release chapters or open the event stream (PermissionDenied) |
-| TC-GRPC-08 | remove over gRPC |
+| TC-GRPC-04 | UpdateChapters needs a service token |
+| TC-GRPC-05 | an HTTP search is served by the catalog process |
+| TC-GRPC-06 | the admin release goes through UpdateChapters |
+| TC-GRPC-07 | a stopped catalog gives a bounded 503, a restarted one serves again |
 
 ### HTTP server behaviour
 
@@ -227,27 +227,34 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | TC-CONC-04 | 100 parallel searches |
 | TC-CONC-05 | a message reaches 20 chat users |
 
-### Failure handling: shutdown, core down, restart
+### Failure handling: shutdown, catalog down, restart
 
 | ID | Case |
 |----|------|
 | TC-FAIL-01 | TCP clients receive bye before the server closes |
 | TC-FAIL-02 | chat clients receive a close frame |
 | TC-FAIL-03 | ports are released after shutdown |
-| TC-FAIL-04 | health reports the core as unavailable (503) |
-| TC-FAIL-05 | requests get 503 with a clear message, not a crash |
-| TC-FAIL-06 | token checks still work without the core |
+| TC-FAIL-04 | health reports the catalog as unavailable (503) |
+| TC-FAIL-05 | manga requests get 503 with a clear message, not a hang |
+| TC-FAIL-06 | login and the library list still work without the catalog |
 | TC-FAIL-07 | accounts survive a restart |
-| TC-FAIL-08 | library and progress survive a restart |
+| TC-FAIL-08 | library, progress and version survive a restart |
 | TC-FAIL-09 | released chapters are not reset by the seed files |
 | TC-FAIL-10 | the admin account is not duplicated or reset |
+
+### TUI and web notifications
+
+| ID | Case |
+|----|------|
+| TestAcceptanceTUI | two tview TUIs of one user on a simulated screen: a wrong password shows the 401, login, search, open, add, an out-of-range chapter is refused, a saved chapter appears in the other TUI over TCP (version 2), UDP subscribe and a new-chapter notice after an admin release, WebSocket chat between the two, logout |
+| TestAcceptanceWebNotify | the web app's `/ws/notify` gets a release notice for a title in the user's library |
 
 ### CLI smoke test (scripts/cli-smoke-test.ps1)
 
 | ID | Command checked | Expected |
 |----|-----------------|----------|
 | CLI-01 | version | succeeds, prints `mangahub 1\.` |
-| CLI-02 | server status: all five services up | succeeds, prints `all services reachable` |
+| CLI-02 | server status: all services up | succeeds, prints `all services reachable` |
 | CLI-03 | help lists the commands | succeeds, prints `library` |
 | CLI-04 | register alice | succeeds, prints `Account created` |
 | CLI-05 | register alice again fails | fails, message has `already` |
@@ -273,7 +280,7 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | CLI-25 | progress backwards with --force | succeeds, prints `Progress updated` |
 | CLI-26 | library update rating | succeeds, prints `Updated One Piece` |
 | CLI-27 | manga info shows my progress | succeeds, prints `Your status` |
-| CLI-28 | sync push over TCP | succeeds, prints `synced over TCP` |
+| CLI-28 | sync push over TCP | succeeds, prints `saved over TCP` |
 | CLI-29 | sync push out of range fails | fails, message has `out of range` |
 | CLI-30 | sync status | succeeds |
 | CLI-31 | notify test round trip | succeeds, prints `Received` |
@@ -284,8 +291,6 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | CLI-36 | grpc manga get | succeeds, prints `GetManga via gRPC` |
 | CLI-37 | grpc manga search | succeeds, prints `SearchManga via gRPC` |
 | CLI-38 | grpc manga get unknown id fails | fails with an error |
-| CLI-39 | grpc progress update | succeeds, prints `UpdateProgress via gRPC` |
-| CLI-40 | grpc library list | succeeds, prints `one-piece|One Piece` |
 | CLI-41 | a normal user cannot release | fails with an error |
 | CLI-42 | admin login | succeeds |
 | CLI-43 | admin release one-piece | succeeds, prints `Released One Piece` |

@@ -26,10 +26,10 @@ func (s *NotificationServer) handle(addr *net.UDPAddr, data []byte) {
 	}
 	key := addr.String()
 	switch req.Type {
-	case models.NotifyRegister:
+	case models.NotifySubscribe, models.NotifyRegister:
 		claims, err := s.tokens.Verify(req.Token)
 		if err != nil || claims.UserID <= 0 {
-			s.reply(addr, models.Reply{Type: models.NotifyError, Message: "registration failed: invalid or expired token"})
+			s.reply(addr, models.Reply{Type: models.NotifyError, Message: "subscription failed: invalid or expired token"})
 			return
 		}
 		s.mu.Lock()
@@ -46,9 +46,9 @@ func (s *NotificationServer) handle(addr *net.UDPAddr, data []byte) {
 		} else {
 			s.log.Info("UDP client registered", "addr", key, "user", claims.Username, "all", req.All, "clients", count)
 		}
-		s.reply(addr, models.Reply{Type: models.NotifyRegistered, Message: fmt.Sprintf("%s registered for chapter releases of %s", claims.Username, scope)})
+		s.reply(addr, models.Reply{Type: models.NotifyRegistered, Message: fmt.Sprintf("%s subscribed to chapter releases of %s", claims.Username, scope)})
 
-	case models.NotifyUnregister:
+	case models.NotifyUnsubscribe, models.NotifyUnregister:
 		s.mu.Lock()
 		_, ok := s.clients[key]
 		delete(s.clients, key)
@@ -89,7 +89,7 @@ func (s *NotificationServer) handle(addr *net.UDPAddr, data []byte) {
 		}
 		s.mu.Unlock()
 		if !ok {
-			s.reply(addr, models.Reply{Type: models.NotifyError, Message: "register first"})
+			s.reply(addr, models.Reply{Type: models.NotifyError, Message: "subscribe first"})
 		}
 
 	default:

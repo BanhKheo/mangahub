@@ -38,27 +38,36 @@ func (s *ProgressSyncServer) dispatch(ctx context.Context, c *client, line []byt
 	}
 }
 
-// updateProgress sends a device's progress to the core. The resulting event
-// comes back through the event stream and reaches all of the user's devices,
-// this one included, which is the confirmation.
+// updateProgress saves a progress message sent over TCP with the same
+// library service as the HTTP API. The sender gets progress_saved; the
+// user's other sessions get progress_updated through the event bus.
 func (s *ProgressSyncServer) updateProgress(ctx context.Context, c *client, req models.SyncRequest, log *slog.Logger) {
 	if req.MangaID == "" || req.Chapter == nil {
 		c.enqueue(mustJSON(models.Reply{Type: models.SyncError, Message: "progress needs manga_id and chapter"}))
 		return
 	}
-	update := &pb.UpdateProgressRequest{MangaId: req.MangaID, CurrentChapter: req.Chapter, Source: "tcp:" + c.device}
+	update := &pb.UpdateProgressRequest{MangaId: req.MangaID, CurrentChapter: req.Chapter,
+		Source: "tcp:" + c.device, OriginSession: c.sessionID}
 	if req.Status != "" {
 		update.Status = &req.Status
 	}
 	callCtx, cancel := context.WithTimeout(grpcclient.WithToken(ctx, c.token), 5*time.Second)
 	defer cancel()
-	if _, err := s.core.Library.UpdateProgress(callCtx, update); err != nil {
+	e, err := s.library.UpdateProgress(callCtx, update)
+	if err != nil {
 		log.Warn("progress update rejected", "manga_id", req.MangaID, "error", err)
 		c.enqueue(mustJSON(models.Reply{Type: models.SyncError, Message: status.Convert(err).Message()}))
+		return
 	}
+	c.enqueue(mustJSON(models.ProgressUpdate{
+		Type: models.SyncProgressSaved, UserID: c.userID, Username: c.username,
+		MangaID: e.GetMangaId(), MangaTitle: e.GetMangaTitle(), Chapter: e.GetCurrentChapter(),
+		TotalChapters: e.GetTotalChapters(), Status: e.GetStatus(), Version: e.GetVersion(),
+		Source: update.Source, Timestamp: time.Now().Unix(),
+	}))
 }
 
-// onEvent turns core events into progress updates for Broadcast.
+// onEvent turns library events into progress updates for Broadcast.
 func (s *ProgressSyncServer) onEvent(ctx context.Context) func(*pb.Event) {
 	return func(e *pb.Event) {
 		p := e.GetProgress()
@@ -66,7 +75,7 @@ func (s *ProgressSyncServer) onEvent(ctx context.Context) func(*pb.Event) {
 			return
 		}
 		update := models.ProgressUpdate{
-			Type:          models.SyncProgress,
+			Type:          models.SyncProgressUpdated,
 			UserID:        p.GetUserId(),
 			Username:      p.GetUsername(),
 			MangaID:       p.GetEntry().GetMangaId(),
@@ -74,8 +83,10 @@ func (s *ProgressSyncServer) onEvent(ctx context.Context) func(*pb.Event) {
 			Chapter:       p.GetEntry().GetCurrentChapter(),
 			TotalChapters: p.GetEntry().GetTotalChapters(),
 			Status:        p.GetEntry().GetStatus(),
+			Version:       p.GetEntry().GetVersion(),
 			Source:        p.GetSource(),
 			Timestamp:     e.GetAtUnix(),
+			OriginSession: p.GetOriginSession(),
 		}
 		select {
 		case s.Broadcast <- update:
@@ -84,7 +95,8 @@ func (s *ProgressSyncServer) onEvent(ctx context.Context) func(*pb.Event) {
 	}
 }
 
-// broadcastLoop sends each update to every connection of its user.
+// broadcastLoop sends each update to the connections of its user, except the
+// session that made the change. Other users never get it.
 func (s *ProgressSyncServer) broadcastLoop(ctx context.Context) {
 	for {
 		select {
@@ -95,14 +107,14 @@ func (s *ProgressSyncServer) broadcastLoop(ctx context.Context) {
 			s.mu.Lock()
 			n := 0
 			for _, c := range s.connections {
-				if c.userID == u.UserID {
+				if c.userID == u.UserID && c.sessionID != u.OriginSession {
 					c.enqueue(data)
 					n++
 				}
 			}
 			s.mu.Unlock()
 			s.log.Info("progress broadcast", "user", u.Username, "manga_id", u.MangaID, "chapter", u.Chapter,
-				"source", u.Source, "devices", n)
+				"version", u.Version, "source", u.Source, "sessions", n)
 		}
 	}
 }

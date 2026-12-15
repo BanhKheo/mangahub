@@ -13,10 +13,12 @@ import (
 	"mangahub/pkg/grpcclient"
 )
 
+// callTimeout bounds a whole request's work. Each call to the Catalog
+// Service has its own, shorter deadline (MANGAHUB_CATALOG_TIMEOUT).
 const callTimeout = 5 * time.Second
 
-// RPCContext is the context for a call to the core, carrying the user's
-// token when the request had one.
+// RPCContext is the context for a service call, carrying the user's token
+// when the request had one.
 func RPCContext(c *gin.Context) (context.Context, context.CancelFunc) {
 	ctx := c.Request.Context()
 	if token := c.GetString(tokenKey); token != "" {
@@ -44,8 +46,8 @@ func FailRPC(c *gin.Context, log *slog.Logger, err error) {
 		code = http.StatusUnprocessableEntity
 	case codes.Unavailable, codes.DeadlineExceeded:
 		code = http.StatusServiceUnavailable
-		log.Warn("core unavailable", "path", c.Request.URL.Path, "error", st.Message())
-		Fail(c, code, "the MangaHub core service is unavailable, try again shortly")
+		log.Warn("catalog unavailable", "path", c.Request.URL.Path, "code", st.Code().String(), "error", st.Message())
+		Fail(c, code, "the catalog service is unavailable, try again shortly")
 		return
 	}
 	Fail(c, code, st.Message())

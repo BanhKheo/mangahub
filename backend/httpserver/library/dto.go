@@ -22,6 +22,7 @@ type Entry struct {
 	TotalChapters  int32  `json:"total_chapters"`
 	Rating         int32  `json:"rating"`
 	UpdatedAt      int64  `json:"updated_at"`
+	Version        int64  `json:"version"` // grows by one on every saved change
 }
 
 type listResponse struct {

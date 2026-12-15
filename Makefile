@@ -1,10 +1,19 @@
 # Shortcuts for Linux, macOS and Git Bash. Windows PowerShell users: see the
 # equivalent commands in README.md.
 
-.PHONY: run build test acceptance proto data scrape docker clean
+.PHONY: run catalog backend tui build test acceptance proto data scrape docker clean
 
-run:            ## start every server in one process
+run:            ## start the catalog and the backend in one process (quick local run)
 	go run ./cmd/mangahub server start
+
+catalog:        ## terminal 1: gRPC Catalog Service on :9092
+	go run ./cmd/catalog
+
+backend:        ## terminal 2: HTTP/WS :8080, TCP :9090, UDP :9091
+	go run ./cmd/backend
+
+tui:            ## terminal 3+: the tview client
+	go run ./cmd/tui
 
 build:          ## build every program into bin/
 	go build -o bin/ ./cmd/...
@@ -26,8 +35,8 @@ data:           ## re-import 100 series from the MangaDex API
 scrape:         ## run the web scraping practice
 	go run ./cmd/scrape-practice -pages 2
 
-docker:
-	docker compose up --build
+docker:         ## catalog and backend in containers; then run make tui
+	docker compose up --build -d
 
 clean:
-	rm -rf bin mangahub.db mangahub.db-wal mangahub.db-shm
+	rm -rf bin mangahub.db* catalog.db*

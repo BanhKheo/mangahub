@@ -2,7 +2,6 @@ package e2e
 
 import (
 	"bufio"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,8 +13,6 @@ import (
 	"time"
 
 	"mangahub/backend/auth"
-	pb "mangahub/gen/mangahubpb"
-	"mangahub/pkg/grpcclient"
 	"mangahub/pkg/models"
 )
 
@@ -107,6 +104,9 @@ func (c *tcpClient) expectSilence(t *testing.T) {
 	if c.r.Scan() {
 		t.Fatalf("unexpected TCP message %s", c.r.Text())
 	}
+	// A Scanner stops for good after an error, here the read timeout; the
+	// connection itself is fine, so read on with a new one.
+	c.r = bufio.NewScanner(c.conn)
 }
 
 func TestProgressSyncAcrossHTTPAndTCP(t *testing.T) {
@@ -115,7 +115,7 @@ func TestProgressSyncAcrossHTTPAndTCP(t *testing.T) {
 	bob := s.register(t, "bob")
 
 	var entry map[string]any
-	if code := s.call(t, "POST", "/users/library", alice, map[string]any{"manga_id": "one-piece", "status": "reading"}, &entry); code != http.StatusCreated {
+	if code := s.call(t, "POST", "/api/library", alice, map[string]any{"manga_id": "one-piece", "status": "reading"}, &entry); code != http.StatusCreated {
 		t.Fatalf("add to library: %d %v", code, entry)
 	}
 
@@ -126,29 +126,35 @@ func TestProgressSyncAcrossHTTPAndTCP(t *testing.T) {
 		t.Fatalf("welcome: %+v %+v", w1, w2)
 	}
 
-	// An update through HTTP reaches both of alice's devices over TCP.
-	var updated map[string]any
-	if code := s.call(t, "PUT", "/users/progress", alice, map[string]any{"manga_id": "one-piece", "current_chapter": 1095}, &updated); code != http.StatusOK {
-		t.Fatalf("update progress: %d %v", code, updated)
+	// The laptop saves progress over HTTP, naming its TCP session: only the
+	// phone gets the push, the laptop already shows the new value.
+	var updated entryResp
+	code := s.callSession(t, "PUT", "/api/library/one-piece/progress", alice, w1.SessionID, map[string]any{"current_chapter": 1095}, &updated)
+	if code != http.StatusOK || updated.CurrentChapter != 1095 || updated.Version != 2 {
+		t.Fatalf("update progress: %d %+v", code, updated)
 	}
-	for _, dev := range []*tcpClient{laptop, phone} {
-		var u models.ProgressUpdate
-		dev.read(t, &u)
-		if u.Type != "progress" || u.MangaID != "one-piece" || u.Chapter != 1095 || u.Source != "http:e2e" || u.MangaTitle != "One Piece" {
-			t.Fatalf("unexpected update %+v", u)
-		}
+	var u models.ProgressUpdate
+	phone.read(t, &u)
+	if u.Type != models.SyncProgressUpdated || u.MangaID != "one-piece" || u.Chapter != 1095 || u.Version != 2 ||
+		u.Source != "http:e2e" || u.MangaTitle != "One Piece" {
+		t.Fatalf("unexpected update %+v", u)
 	}
-	bobDesk.expectSilence(t) // bob does not see alice's progress
+	laptop.expectSilence(t)  // the session that made the change
+	bobDesk.expectSilence(t) // another user
 
-	// An update sent from the phone over TCP reaches the laptop too.
+	// An update sent from the phone over TCP: the phone gets progress_saved,
+	// the laptop gets progress_updated.
 	phone.send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "one-piece", Chapter: ptr(int32(1096))})
-	for _, dev := range []*tcpClient{laptop, phone} {
-		var u models.ProgressUpdate
-		dev.read(t, &u)
-		if u.Chapter != 1096 || u.Source != "tcp:phone" {
-			t.Fatalf("unexpected update %+v", u)
-		}
+	phone.read(t, &u)
+	if u.Type != models.SyncProgressSaved || u.Chapter != 1096 || u.Version != 3 {
+		t.Fatalf("sender: %+v", u)
 	}
+	laptop.read(t, &u)
+	if u.Type != models.SyncProgressUpdated || u.Chapter != 1096 || u.Source != "tcp:phone" || u.Version != 3 {
+		t.Fatalf("other session: %+v", u)
+	}
+	phone.expectSilence(t)
+	bobDesk.expectSilence(t)
 
 	// Invalid progress is rejected with an error to the sender only.
 	phone.send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "one-piece", Chapter: ptr(int32(5000))})
@@ -166,14 +172,9 @@ func TestProgressSyncAcrossHTTPAndTCP(t *testing.T) {
 	}
 
 	// The progress is stored: HTTP reads it back.
-	var lib struct {
-		Items []struct {
-			MangaID        string `json:"manga_id"`
-			CurrentChapter int32  `json:"current_chapter"`
-		} `json:"items"`
-	}
-	s.call(t, "GET", "/users/library", alice, nil, &lib)
-	if len(lib.Items) != 1 || lib.Items[0].CurrentChapter != 1096 {
+	var lib libResp
+	s.call(t, "GET", "/api/library", alice, nil, &lib)
+	if len(lib.Items) != 1 || lib.Items[0].CurrentChapter != 1096 || lib.Items[0].Version != 3 {
 		t.Fatalf("library: %+v", lib)
 	}
 }
@@ -288,26 +289,30 @@ func TestAcceptanceTCP(t *testing.T) {
 			t.Fatalf("status %+v", st)
 		}
 	})
-	t.Run("TC-TCP-08 a progress update reaches every device of the user, sender included", func(t *testing.T) {
+	t.Run("TC-TCP-08 a progress update reaches the user's other sessions only", func(t *testing.T) {
 		laptop, _ := s.dialTCP(t, alice.Token, "laptop")
 		phone, _ := s.dialTCP(t, alice.Token, "phone")
 		bobDesk, _ := s.dialTCP(t, bob, "desk")
 		phone.send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "one-piece", Chapter: ptr(int32(42))})
-		for _, dev := range []*tcpClient{laptop, phone} {
-			var u models.ProgressUpdate
-			dev.next(t, models.SyncProgress, &u)
-			if u.MangaID != "one-piece" || u.Chapter != 42 || u.Source != "tcp:phone" || u.Username != "alice" ||
-				u.UserID != alice.User.ID || u.MangaTitle != "One Piece" || u.TotalChapters != 1100 || u.Timestamp == 0 {
-				t.Fatalf("update %+v", u)
-			}
+		var u models.ProgressUpdate
+		laptop.next(t, models.SyncProgressUpdated, &u)
+		if u.MangaID != "one-piece" || u.Chapter != 42 || u.Source != "tcp:phone" || u.Username != "alice" ||
+			u.UserID != alice.User.ID || u.MangaTitle != "One Piece" || u.TotalChapters != 1100 || u.Timestamp == 0 || u.Version < 2 {
+			t.Fatalf("update %+v", u)
 		}
+		var saved models.ProgressUpdate
+		phone.next(t, models.SyncProgressSaved, &saved)
+		if saved.Chapter != 42 || saved.Version != u.Version {
+			t.Fatalf("sender confirmation %+v", saved)
+		}
+		phone.expectSilence(t) // no progress_updated echo to the sender
 		bobDesk.expectSilence(t)
 	})
 	t.Run("TC-TCP-09 progress with a status", func(t *testing.T) {
 		c, _ := s.dialTCP(t, alice.Token, "laptop")
 		c.send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "death-note", Chapter: ptr(int32(108)), Status: "completed"})
 		var u models.ProgressUpdate
-		c.next(t, models.SyncProgress, &u)
+		c.next(t, models.SyncProgressSaved, &u)
 		if u.Status != "completed" || u.Chapter != 108 {
 			t.Fatalf("update %+v", u)
 		}
@@ -338,21 +343,18 @@ func TestAcceptanceTCP(t *testing.T) {
 			}
 		}
 	})
-	t.Run("TC-TCP-11 updates from HTTP and gRPC reach TCP devices", func(t *testing.T) {
+	t.Run("TC-TCP-11 updates from both HTTP routes reach TCP sessions", func(t *testing.T) {
 		c, _ := s.dialTCP(t, alice.Token, "laptop")
 		s.call(t, "PUT", "/users/progress", alice.Token, map[string]any{"manga_id": "one-piece", "current_chapter": 100}, nil)
 		var u models.ProgressUpdate
-		c.next(t, models.SyncProgress, &u)
+		c.next(t, models.SyncProgressUpdated, &u)
 		if u.Chapter != 100 || u.Source != "http:e2e" {
-			t.Fatalf("from HTTP: %+v", u)
+			t.Fatalf("from /users/progress: %+v", u)
 		}
-		ctx := grpcclient.WithToken(context.Background(), alice.Token)
-		if _, err := s.core.Library.UpdateProgress(ctx, &pb.UpdateProgressRequest{MangaId: "one-piece", CurrentChapter: ptr(int32(101)), Source: "grpc:test"}); err != nil {
-			t.Fatal(err)
-		}
-		c.next(t, models.SyncProgress, &u)
-		if u.Chapter != 101 || u.Source != "grpc:test" {
-			t.Fatalf("from gRPC: %+v", u)
+		s.call(t, "PUT", "/api/library/one-piece/progress", alice.Token, map[string]any{"current_chapter": 101}, nil)
+		c.next(t, models.SyncProgressUpdated, &u)
+		if u.Chapter != 101 || u.Version <= 1 {
+			t.Fatalf("from /api/library: %+v", u)
 		}
 	})
 	t.Run("TC-TCP-12 device count follows connects and disconnects", func(t *testing.T) {
@@ -373,7 +375,7 @@ func TestAcceptanceTCP(t *testing.T) {
 			t.Errorf("after reconnect: %d devices", w3.Devices)
 		}
 	})
-	t.Run("TC-TCP-13 ten devices of one user all receive the update", func(t *testing.T) {
+	t.Run("TC-TCP-13 the nine other sessions of one user receive the update", func(t *testing.T) {
 		dave := s.register(t, "dave")
 		s.call(t, "POST", "/users/library", dave, map[string]any{"manga_id": "one-piece"}, nil)
 		var devs []*tcpClient
@@ -386,8 +388,12 @@ func TestAcceptanceTCP(t *testing.T) {
 		}
 		devs[3].send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "one-piece", Chapter: ptr(int32(7))})
 		for i, c := range devs {
+			typ := models.SyncProgressUpdated
+			if i == 3 {
+				typ = models.SyncProgressSaved
+			}
 			var u models.ProgressUpdate
-			c.next(t, models.SyncProgress, &u)
+			c.next(t, typ, &u)
 			if u.Chapter != 7 || u.Source != "tcp:dev3" {
 				t.Fatalf("device %d: %+v", i, u)
 			}
@@ -416,9 +422,13 @@ func TestAcceptanceTCP(t *testing.T) {
 		}
 		wg.Wait()
 		for i, p := range pairs {
-			for _, c := range []*tcpClient{p.a, p.b} {
+			for j, c := range []*tcpClient{p.a, p.b} {
+				typ := models.SyncProgressSaved // a sent it
+				if j == 1 {
+					typ = models.SyncProgressUpdated
+				}
 				var u models.ProgressUpdate
-				c.next(t, models.SyncProgress, &u)
+				c.next(t, typ, &u)
 				if u.Chapter != p.ch {
 					t.Errorf("user %d got chapter %d, want %d", i, u.Chapter, p.ch)
 				}

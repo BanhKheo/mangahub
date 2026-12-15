@@ -35,7 +35,7 @@ func serverStatusCmd() *cobra.Command {
 				check      func() (string, error)
 			}{
 				{"HTTP API", cfg.HTTPURL, func() (string, error) { return checkHTTP(cfg) }},
-				{"gRPC core", cfg.GRPCAddr, func() (string, error) { return checkGRPC(cfg) }},
+				{"gRPC catalog", cfg.GRPCAddr, func() (string, error) { return checkGRPC(cfg) }},
 				{"TCP sync", cfg.TCPAddr, func() (string, error) { return checkTCP(cfg) }},
 				{"UDP notify", cfg.UDPAddr, func() (string, error) { return checkUDP(cfg) }},
 				{"WebSocket chat", wsURL(cfg), func() (string, error) { return checkWS(cfg) }},
@@ -77,11 +77,11 @@ func checkHTTP(cfg cliConfig) (string, error) {
 	defer resp.Body.Close()
 	var h struct {
 		Status    string `json:"status"`
-		Core      string `json:"core"`
+		Catalog   string `json:"catalog"`
 		ChatUsers int    `json:"chat_users"`
 	}
 	json.NewDecoder(resp.Body).Decode(&h)
-	return fmt.Sprintf("status %s, core %s, %d in chat", h.Status, h.Core, h.ChatUsers), nil
+	return fmt.Sprintf("status %s, catalog %s, %d in chat", h.Status, h.Catalog, h.ChatUsers), nil
 }
 
 func checkGRPC(cfg cliConfig) (string, error) {

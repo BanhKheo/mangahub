@@ -56,6 +56,7 @@ type entryResp struct {
 	TotalChapters  int32  `json:"total_chapters"`
 	Rating         int32  `json:"rating"`
 	UpdatedAt      int64  `json:"updated_at"`
+	Version        int64  `json:"version"`
 	Error          string `json:"error"`
 }
 

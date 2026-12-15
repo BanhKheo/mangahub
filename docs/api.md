@@ -2,6 +2,25 @@
 
 ## REST API (http://localhost:8080)
 
+The spec's routes live under `/api`; the TUI uses only those:
+
+| Method and path | What |
+|-----------------|------|
+| `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` 🔒, `POST /api/auth/refresh` 🔒 | accounts |
+| `GET /api/manga?q=...`, `GET /api/manga/:id`, `GET /api/manga/:id/related` | catalog, through gRPC |
+| `GET /api/library` 🔒, `POST /api/library` 🔒 | list, add |
+| `PUT /api/library/:manga_id/progress` 🔒 | chapter, status, rating |
+| `DELETE /api/library/:manga_id` 🔒 | remove |
+| `POST /api/admin/manga/:id/release` 🔒 admin | one more chapter (gRPC `UpdateChapters`), UDP notice |
+| `GET /api/health` | backend and catalog state |
+| `GET /ws` | WebSocket chat |
+
+The same handlers are also mounted at the older paths the web UI and the CLI
+use (`/auth/...`, `/manga/...`, `/users/library`, `/users/progress`,
+`/users/history`, `/ws/chat`, `/ws/notify`, `/health`). The sections below
+give the older path where the body is described; the `/api` route takes the
+same body (the progress route takes the manga id from the path).
+
 JSON in, JSON out. Protected endpoints need `Authorization: Bearer <token>`.
 Errors always look like `{"error": "message"}`. CORS is open to any origin.
 
@@ -13,7 +32,7 @@ Errors always look like `{"error": "message"}`. CORS is open to any origin.
 | 404 | unknown manga, manga not in your library, unknown account |
 | 409 | username/email taken, manga already in your library |
 | 422 | releasing a chapter of a completed series |
-| 503 | the gRPC core is unreachable |
+| 503 | the Catalog Service did not answer within its deadline (3 s): `{"error": "the catalog service is unavailable, try again shortly"}` |
 
 ### Accounts
 
@@ -67,7 +86,8 @@ entry for it (absent if it is not in your library).
 this one, most shared first, then most chapters. With a token, titles in
 your library are left out. Same body as `GET /manga`.
 
-**POST /manga/:id/release** 🔒 admin — adds one chapter, notifies followers
+**POST /api/admin/manga/:id/release** (also `POST /manga/:id/release`) 🔒 admin — calls the
+catalog's `UpdateChapters` with total + 1, notifies followers
 over UDP and on `/ws/notify`, and announces it in the chat. Returns the
 updated manga.
 
@@ -125,8 +145,12 @@ An entry looks like:
 
 ```json
 {"manga_id": "one-piece", "manga_title": "One Piece", "status": "reading",
- "current_chapter": 1095, "total_chapters": 1160, "rating": 9, "updated_at": 1790873600}
+ "current_chapter": 1095, "total_chapters": 1160, "rating": 9, "version": 3, "updated_at": 1790873600}
 ```
+
+`version` starts at 1 and grows by one with every saved change; clients
+apply a pushed change only if its version is newer than the one they show.
+`current_chapter` must be within `0..total_chapters` of the catalog.
 
 Statuses: `reading`, `completed`, `plan_to_read`, `on_hold`, `dropped`
 (`plan-to-read` is accepted too). Rating: 1–10, 0 = none.
@@ -139,8 +163,11 @@ finished series as `completed` sets the chapter to the last one.
 
 **PUT /users/progress** 🔒 — `{"manga_id": "one-piece", "current_chapter": 1096}` → `200` entry.
 Send any of `current_chapter`, `status`, `rating`; the others keep their
-value. The update is broadcast to the user's TCP-connected devices. Optional
-header `X-Mangahub-Client: <name>` labels the source (`http:<name>`).
+value. After the database write the change is pushed over TCP to the user's
+other sessions. Optional headers: `X-Mangahub-Client: <name>` labels the
+source (`http:<name>`); `X-Mangahub-Session: <tcp session id>` names the
+caller's own TCP session, which is not sent its own change. The same applies
+to `POST /users/library`.
 
 **DELETE /users/library/:manga_id** 🔒 → `204`
 
@@ -159,7 +186,7 @@ opened, newest first. The server keeps the last 50.
 
 ### Chat and health
 
-**GET /ws/chat** — WebSocket upgrade, see [protocols.md](protocols.md#websocket-chat).
+**GET /ws** (also `/ws/chat`) — WebSocket upgrade, see [protocols.md](protocols.md#websocket-chat).
 
 **GET /ws/notify** — WebSocket for release notices. Send
 `{"type": "auth", "token": "..."}` first; the server answers `{"type": "ready"}`.
@@ -169,8 +196,8 @@ A bad token gets `{"type": "error", "message": "..."}`, then a close with code 1
 
 **GET /chat/history?room=general** 🔒 → `{"room": "general", "messages": [...]}` (last 50, kept in memory).
 
-**GET /health** → `200 {"status": "ok", "http": "ok", "core": "ok", "chat_users": 2, "time": ...}`,
-or `503` with `"status": "degraded", "core": "unavailable"`.
+**GET /api/health** (also `/health`) → `200 {"status": "ok", "backend": "ok", "catalog": "ok", "chat_users": 2, "time": ...}`,
+or `503` with `"status": "degraded", "catalog": "unavailable"`.
 
 **GET /ui/** — the web UI. Files carry an `ETag`, and `If-None-Match`
 gets `304`. Fonts and icon files (not `icons/icons.js`) are cached for a day; HTML, CSS and JS use
@@ -183,42 +210,37 @@ strict-origin-when-cross-origin` and `X-Frame-Options: DENY`.
 ### curl example
 
 ```sh
-TOKEN=$(curl -s localhost:8080/auth/login -d '{"username":"alice","password":"secret123"}' | jq -r .token)
-curl -s localhost:8080/users/library -H "Authorization: Bearer $TOKEN"
-curl -s -X PUT localhost:8080/users/progress -H "Authorization: Bearer $TOKEN" \
-     -d '{"manga_id":"one-piece","current_chapter":1096}'
+TOKEN=$(curl -s localhost:8080/api/auth/login -d '{"username":"alice","password":"alice2026"}' | jq -r .token)
+curl -s localhost:8080/api/library -H "Authorization: Bearer $TOKEN"
+curl -s -X PUT localhost:8080/api/library/one-piece/progress -H "Authorization: Bearer $TOKEN" \
+     -d '{"current_chapter":1096}'
 ```
 
-## gRPC services (localhost:50051)
+## gRPC: Catalog Service (localhost:9092)
 
-The schemas are grouped by feature under [proto/](../proto). Send the token as
-metadata `authorization: Bearer <token>`. Public methods: `Register`, `Login`,
-`SearchManga`, `GetManga`, `RelatedManga` and the health service.
+The Catalog Service is the only gRPC server. The backend calls it with a
+deadline (`MANGAHUB_CATALOG_TIMEOUT`, 3 s). Reads are public;
+`UpdateChapters` needs metadata `authorization: Bearer <token>` with the
+`service` or `admin` role (the backend signs a short-lived service token).
 
-| Service | Method | Notes |
-|---------|--------|-------|
-| [AuthService](../proto/auth.proto) | `Register(RegisterRequest) → AuthResponse` | |
-| | `Login(LoginRequest) → AuthResponse` | username or email |
-| | `Refresh(RefreshRequest) → AuthResponse` | new token for the caller |
-| [MangaService](../proto/manga.proto) | `SearchManga(SearchMangaRequest) → SearchMangaResponse` | query, genre(s), status, starts_with, sort, limit, offset |
-| | `GetManga(GetMangaRequest) → Manga` | |
-| | `RelatedManga(RelatedMangaRequest) → SearchMangaResponse` | shared genres; a token hides your library |
-| | `ReleaseChapter(ReleaseChapterRequest) → Manga` | admin |
-| [LibraryService](../proto/library.proto) | `GetLibrary`, `AddToLibrary`, `UpdateProgress`, `RemoveFromLibrary` | caller's own library |
-| | `GetHistory`, `RecordHistory`, `ClearHistory` | caller's reading history, last 50 |
-| [EventService](../proto/events.proto) | `Subscribe(SubscribeRequest) → stream Event` | server-side streaming; `service` or `admin` role; `after_seq` replays missed events |
-| grpc.health.v1.Health | `Check` | |
+| Method | Notes |
+|--------|-------|
+| `SearchManga(SearchMangaRequest) → SearchMangaResponse` | query, genre(s), status, starts_with, sort, limit ≤ 100, offset |
+| `GetManga(GetMangaRequest) → Manga` | `NotFound` for an unknown id |
+| `RelatedManga(RelatedMangaRequest) → SearchMangaResponse` | shared genres; `exclude_ids` leaves titles out |
+| `UpdateChapters(UpdateChaptersRequest{manga_id, total_chapters}) → Manga` | `FailedPrecondition` for a completed series, `InvalidArgument` if the total goes down |
+| `grpc.health.v1.Health/Check` | |
 
-Status codes follow the REST table: `InvalidArgument`, `Unauthenticated`,
-`PermissionDenied`, `NotFound`, `AlreadyExists`, `FailedPrecondition`,
-`Internal`. Reflection is enabled, so [grpcurl](https://github.com/fullstorydev/grpcurl) works:
+[proto/auth.proto](../proto/auth.proto) and [proto/library.proto](../proto/library.proto)
+describe the backend's own services. They are not served over the network:
+the backend's HTTP, TCP and UDP parts call them in-process through the
+generated client interfaces ([backend/core/local.go](../backend/core/local.go)).
+
+Reflection is enabled, so [grpcurl](https://github.com/fullstorydev/grpcurl) works:
 
 ```sh
-grpcurl -plaintext localhost:50051 list
-grpcurl -plaintext -d '{"id":"one-piece"}' localhost:50051 mangahub.v1.MangaService/GetManga
-grpcurl -plaintext -H "authorization: Bearer $TOKEN" \
-        -d '{"manga_id":"one-piece","current_chapter":1097,"source":"grpcurl"}' \
-        localhost:50051 mangahub.v1.LibraryService/UpdateProgress
+grpcurl -plaintext localhost:9092 list
+grpcurl -plaintext -d '{"id":"one-piece"}' localhost:9092 mangahub.v1.MangaService/GetManga
 ```
 
 Or with the CLI: `mangahub grpc manga get --id one-piece`.

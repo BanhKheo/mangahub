@@ -4,13 +4,15 @@ package mangahub.v1;
 
 option go_package = "mangahub/gen/mangahubpb;mangahubpb";
 
-// The gRPC server owns the database. The HTTP, TCP and UDP servers call these
-// services instead of touching the database themselves.
+// The network contract between the processes is manga.proto: the Gin backend
+// calls the separate Catalog Service (MangaService) over gRPC.
 //
-// Authentication: every call except Register, Login, SearchManga and GetManga
-// must carry the user's JWT in the "authorization: Bearer <token>" metadata.
+// auth.proto, library.proto and events.proto hold the backend's own types.
+// Their services run inside the backend process, which owns the users and
+// user_library tables; they are not served over gRPC.
 //
-// Import this file to use the whole contract, or import a feature schema directly.
+// UpdateChapters needs a service token in "authorization: Bearer <token>"
+// metadata; the other catalog calls are open to the backend.
 import public "auth.proto";
 import public "manga.proto";
 import public "library.proto";
