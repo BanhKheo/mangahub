@@ -168,8 +168,13 @@ func (c *client) enqueue(data []byte) {
 
 func (c *client) writeLoop(log *slog.Logger) {
 	for data := range c.send {
+		// data is shared by every client of a broadcast: appending the
+		// newline to it would write into the same array from many goroutines.
+		line := make([]byte, len(data)+1)
+		copy(line, data)
+		line[len(data)] = '\n'
 		c.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
-		if _, err := c.conn.Write(append(data, '\n')); err != nil {
+		if _, err := c.conn.Write(line); err != nil {
 			if !isClosed(err) {
 				log.Warn("TCP send failed", "error", err)
 			}

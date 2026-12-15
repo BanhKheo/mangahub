@@ -1,25 +1,16 @@
 package e2e
 
 import (
-	"context"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"sync"
+	"strings"
 	"testing"
 	"time"
 
 	gws "github.com/gorilla/websocket"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
 
-	"mangahub/backend/auth"
-	"mangahub/backend/grpcserver"
-	"mangahub/backend/httpserver"
-	"mangahub/backend/httpserver/websocket"
-	pb "mangahub/gen/mangahubpb"
-	"mangahub/pkg/grpcclient"
 	"mangahub/pkg/models"
 )
 
@@ -64,131 +55,99 @@ func TestAcceptanceGracefulShutdown(t *testing.T) {
 	})
 }
 
-func TestAcceptanceCoreUnavailable(t *testing.T) {
-	dead := listen(t)
-	deadAddr := dead.Addr().String()
-	dead.Close()
-	client, err := grpcclient.Dial(deadAddr)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer client.Close()
-	tokens := auth.NewTokenManager("e2e-secret", time.Hour)
-	log := quietLog()
-	httpLis := listen(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		httpserver.New(client, tokens, websocket.NewHub(log), log).Serve(ctx, httpLis)
-		close(done)
-	}()
-	t.Cleanup(func() { cancel(); <-done })
-	s := &system{httpURL: "http://" + httpLis.Addr().String(), tokens: tokens}
-	tok, _ := tokens.Issue(5, "alice", auth.RoleUser)
+// TestAcceptanceCatalogUnavailable stops the Catalog Service while the
+// backend runs. Calls that need manga data answer 503 within the deadline;
+// accounts and libraries, which the backend owns, keep working.
+func TestAcceptanceCatalogUnavailable(t *testing.T) {
+	s := startWith(t, catalog)
+	alice := s.register(t, "alice")
+	s.call(t, "POST", "/api/library", alice, map[string]any{"manga_id": "one-piece", "status": "reading", "current_chapter": 5}, nil)
+	s.stopCatalog()
 
-	t.Run("TC-FAIL-04 health reports the core as unavailable (503)", func(t *testing.T) {
+	t.Run("TC-FAIL-04 health reports the catalog as unavailable (503)", func(t *testing.T) {
 		var h map[string]any
-		if code := s.call(t, "GET", "/health", "", nil, &h); code != http.StatusServiceUnavailable || h["status"] != "degraded" || h["core"] != "unavailable" {
+		if code := s.call(t, "GET", "/api/health", "", nil, &h); code != http.StatusServiceUnavailable || h["status"] != "degraded" || h["catalog"] != "unavailable" || h["backend"] != "ok" {
 			t.Fatalf("health: %d %v", code, h)
 		}
 	})
-	t.Run("TC-FAIL-05 requests get 503 with a clear message, not a crash", func(t *testing.T) {
+	t.Run("TC-FAIL-05 manga requests get 503 with a clear message, not a hang", func(t *testing.T) {
 		for _, r := range []struct {
-			method, path, token string
-			body                any
+			method, path string
+			body         any
 		}{
-			{"GET", "/manga", "", nil},
-			{"POST", "/auth/login", "", map[string]string{"username": "alice", "password": "secret123"}},
-			{"GET", "/users/library", tok, nil},
+			{"GET", "/api/manga?q=one", nil},
+			{"GET", "/api/manga/one-piece", nil},
+			{"PUT", "/api/library/one-piece/progress", map[string]any{"current_chapter": 6}},
+			{"POST", "/api/library", map[string]any{"manga_id": "death-note"}},
 		} {
+			start := time.Now()
 			var e entryResp
-			code := s.call(t, r.method, r.path, r.token, r.body, &e)
+			code := s.call(t, r.method, r.path, alice, r.body, &e)
 			expectStatus(t, r.method+" "+r.path, code, http.StatusServiceUnavailable, e.Error)
+			if !strings.Contains(e.Error, "catalog") {
+				t.Errorf("%s %s: unclear message %q", r.method, r.path, e.Error)
+			}
+			if took := time.Since(start); took > catalogTimeout+2*time.Second {
+				t.Errorf("%s %s took %v", r.method, r.path, took)
+			}
 		}
 	})
-	t.Run("TC-FAIL-06 token checks still work without the core", func(t *testing.T) {
-		var me map[string]any
-		if code := s.call(t, "GET", "/auth/me", tok, nil, &me); code != http.StatusOK {
-			t.Errorf("/auth/me: %d", code)
+	t.Run("TC-FAIL-06 login and the library list still work without the catalog", func(t *testing.T) {
+		var a authResp
+		if code := s.call(t, "POST", "/api/auth/login", "", map[string]string{"username": "alice", "password": "secret123"}, &a); code != http.StatusOK {
+			t.Fatalf("login: %d %s", code, a.Error)
+		}
+		var lib libResp
+		if code := s.call(t, "GET", "/api/library", alice, nil, &lib); code != http.StatusOK || len(lib.Items) != 1 || lib.Items[0].CurrentChapter != 5 {
+			t.Fatalf("library: %d %+v", code, lib)
 		}
 	})
 }
 
-// startCore runs only the gRPC core on the database in dir.
-func startCore(t *testing.T, dir string) (*grpcclient.Client, func()) {
-	t.Helper()
-	svc, err := grpcserver.Open(filepath.Join(dir, "persist.db"), auth.NewTokenManager("e2e-secret", time.Hour), quietLog())
-	if err != nil {
-		t.Fatal(err)
-	}
-	closeDB := sync.OnceFunc(func() { svc.Close() })
-	t.Cleanup(closeDB)
-	if err := svc.Bootstrap(context.Background(), dir, "admin", "admin123"); err != nil {
-		t.Fatal(err)
-	}
-	lis := listen(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { svc.Serve(ctx, lis); close(done) }()
-	client, err := grpcclient.Dial(lis.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
-	stop := sync.OnceFunc(func() { client.Close(); cancel(); <-done; closeDB() })
-	t.Cleanup(stop)
-	return client, stop
-}
-
+// TestAcceptancePersistence restarts both processes on the same files.
 func TestAcceptancePersistence(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "manga.json"), []byte(catalog), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.Background()
-
-	c, stop := startCore(t, dir)
-	reg, err := c.Auth.Register(ctx, &pb.RegisterRequest{Username: "alice", Password: "secret123"})
-	if err != nil {
-		t.Fatal(err)
+	s := startIn(t, dir)
+	alice := s.registerFull(t, "alice")
+	s.call(t, "POST", "/api/library", alice.Token, map[string]any{"manga_id": "one-piece", "status": "reading", "current_chapter": 321, "rating": 7}, nil)
+	s.call(t, "PUT", "/api/library/one-piece/progress", alice.Token, map[string]any{"current_chapter": 322}, nil)
+	if code := s.call(t, "POST", "/api/admin/manga/one-piece/release", s.adminToken(t), nil, nil); code != http.StatusOK {
+		t.Fatalf("release: %d", code)
 	}
-	aliceCtx := grpcclient.WithToken(ctx, reg.Token)
-	c.Library.AddToLibrary(aliceCtx, &pb.AddToLibraryRequest{MangaId: "one-piece", Status: "reading", CurrentChapter: 321, Rating: 7})
-	adm, _ := c.Auth.Login(ctx, &pb.LoginRequest{Username: "admin", Password: "admin123"})
-	if _, err := c.Manga.ReleaseChapter(grpcclient.WithToken(ctx, adm.Token), &pb.ReleaseChapterRequest{MangaId: "one-piece"}); err != nil {
-		t.Fatal(err)
-	}
-	stop()
+	s.stop()
 
-	c, _ = startCore(t, dir)
+	s = startIn(t, dir)
 
 	t.Run("TC-FAIL-07 accounts survive a restart", func(t *testing.T) {
-		login, err := c.Auth.Login(ctx, &pb.LoginRequest{Username: "alice", Password: "secret123"})
-		if err != nil || login.User.Id != reg.User.Id {
-			t.Fatalf("login after restart: %v %v", err, login)
+		var a authResp
+		if code := s.call(t, "POST", "/api/auth/login", "", map[string]string{"username": "alice", "password": "secret123"}, &a); code != http.StatusOK || a.User.ID != alice.User.ID {
+			t.Fatalf("login after restart: %d %+v", code, a)
 		}
-		if _, err := c.Auth.Register(ctx, &pb.RegisterRequest{Username: "alice", Password: "secret123"}); status.Code(err) != codes.AlreadyExists {
-			t.Errorf("re-register: %v", err)
-		}
+		var again authResp
+		code := s.call(t, "POST", "/api/auth/register", "", map[string]string{"username": "alice", "password": "secret123"}, &again)
+		expectStatus(t, "re-register", code, http.StatusConflict, again.Error)
 	})
-	t.Run("TC-FAIL-08 library and progress survive a restart", func(t *testing.T) {
-		lib, err := c.Library.GetLibrary(grpcclient.WithToken(ctx, reg.Token), &pb.GetLibraryRequest{})
-		if err != nil || len(lib.Items) != 1 || lib.Items[0].CurrentChapter != 321 || lib.Items[0].Rating != 7 {
-			t.Fatalf("library after restart: %v %v", err, lib)
+	t.Run("TC-FAIL-08 library, progress and version survive a restart", func(t *testing.T) {
+		var lib libResp
+		s.call(t, "GET", "/api/library", alice.Token, nil, &lib)
+		if len(lib.Items) != 1 || lib.Items[0].CurrentChapter != 322 || lib.Items[0].Rating != 7 || lib.Items[0].Version != 2 {
+			t.Fatalf("library after restart: %+v", lib)
 		}
 	})
 	t.Run("TC-FAIL-09 released chapters are not reset by the seed files", func(t *testing.T) {
-		m, err := c.Manga.GetManga(ctx, &pb.GetMangaRequest{Id: "one-piece"})
-		if err != nil || m.TotalChapters != 1101 {
-			t.Fatalf("one-piece after restart: %v %v", err, m)
+		var m mangaResp
+		if s.call(t, "GET", "/api/manga/one-piece", "", nil, &m); m.TotalChapters != 1101 {
+			t.Fatalf("one-piece after restart: %+v", m)
 		}
-		r, _ := c.Manga.SearchManga(ctx, &pb.SearchMangaRequest{})
-		if r.Total != catalogSize {
-			t.Errorf("catalog has %d manga after restart, want %d (no duplicates)", r.Total, catalogSize)
+		var page pageResp
+		if s.call(t, "GET", "/api/manga?limit=100", "", nil, &page); page.Total != catalogSize {
+			t.Errorf("catalog has %d manga after restart, want %d (no duplicates)", page.Total, catalogSize)
 		}
 	})
 	t.Run("TC-FAIL-10 the admin account is not duplicated or reset", func(t *testing.T) {
-		if _, err := c.Auth.Login(ctx, &pb.LoginRequest{Username: "admin", Password: "admin123"}); err != nil {
-			t.Fatal(err)
-		}
+		s.adminToken(t)
 	})
 }

@@ -37,7 +37,7 @@ func (s *system) dialUDP(t *testing.T, token string, all bool) *udpClient {
 	}
 	t.Cleanup(func() { conn.Close() })
 	c := &udpClient{conn: conn}
-	c.send(t, models.NotifyRequest{Type: models.NotifyRegister, Token: token, All: all})
+	c.send(t, models.NotifyRequest{Type: models.NotifySubscribe, Token: token, All: all})
 	var r models.Reply
 	c.read(t, &r, 3*time.Second)
 	if r.Type != models.NotifyRegistered {
@@ -146,11 +146,11 @@ func TestAcceptanceUDP(t *testing.T) {
 			t.Fatalf("got %+v", r)
 		}
 	})
-	t.Run("TC-UDP-02 registration with a bad token is refused", func(t *testing.T) {
+	t.Run("TC-UDP-02 a subscription with a bad token is refused", func(t *testing.T) {
 		service, _ := s.tokens.Issue(0, "svc", auth.RoleService)
 		for _, tok := range []string{"", "garbage", service} {
-			r := reply(t, s.rawUDP(t), models.NotifyRequest{Type: models.NotifyRegister, Token: tok})
-			if r.Type != models.NotifyError || !strings.Contains(r.Message, "registration failed") {
+			r := reply(t, s.rawUDP(t), models.NotifyRequest{Type: models.NotifySubscribe, Token: tok})
+			if r.Type != models.NotifyError || !strings.Contains(r.Message, "subscription failed") {
 				t.Errorf("token %q: %+v", tok, r)
 			}
 		}
@@ -166,12 +166,12 @@ func TestAcceptanceUDP(t *testing.T) {
 			t.Errorf("unknown type: %+v", r)
 		}
 	})
-	t.Run("TC-UDP-04 test before registering asks to register", func(t *testing.T) {
-		if r := reply(t, s.rawUDP(t), models.NotifyRequest{Type: models.NotifyTest}); r.Type != models.NotifyError || !strings.Contains(r.Message, "register") {
+	t.Run("TC-UDP-04 test before subscribing asks to subscribe", func(t *testing.T) {
+		if r := reply(t, s.rawUDP(t), models.NotifyRequest{Type: models.NotifyTest}); r.Type != models.NotifyError || !strings.Contains(r.Message, "subscribe") {
 			t.Fatalf("got %+v", r)
 		}
 	})
-	t.Run("TC-UDP-05 registration confirms the user and the scope", func(t *testing.T) {
+	t.Run("TC-UDP-05 a subscription (old name: register) confirms the user and the scope", func(t *testing.T) {
 		r := reply(t, s.rawUDP(t), models.NotifyRequest{Type: models.NotifyRegister, Token: alice})
 		if r.Type != models.NotifyRegistered || !strings.Contains(r.Message, "alice") || !strings.Contains(r.Message, "library") {
 			t.Errorf("library scope: %+v", r)

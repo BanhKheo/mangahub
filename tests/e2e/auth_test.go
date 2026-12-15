@@ -99,10 +99,10 @@ func TestAcceptanceAuth(t *testing.T) {
 			t.Error("a token was issued for a wrong password")
 		}
 	})
-	t.Run("TC-AUTH-12 unknown account is 404", func(t *testing.T) {
+	t.Run("TC-AUTH-12 unknown account is 401, the same answer as a wrong password", func(t *testing.T) {
 		var out fullAuthResp
 		code := s.call(t, "POST", "/auth/login", "", map[string]string{"username": "nobody", "password": "secret123"}, &out)
-		expectStatus(t, "unknown user", code, http.StatusNotFound, out.Error)
+		expectStatus(t, "unknown user", code, http.StatusUnauthorized, out.Error)
 	})
 	t.Run("TC-AUTH-13 missing login fields are 400", func(t *testing.T) {
 		for _, body := range []map[string]string{{"username": "alice"}, {"password": "secret123"}, {}} {

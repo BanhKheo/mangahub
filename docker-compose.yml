@@ -1,56 +1,58 @@
-# Runs each MangaHub server in its own container:
-#   docker compose up --build
-# Then use the CLI or the web UI (http://localhost:8080/ui/) from the host.
-# Set MANGAHUB_JWT_SECRET and MANGAHUB_ADMIN_PASSWORD in a .env file for
-# anything beyond a local demo.
+# The two MangaHub servers, each in its own container:
+#   docker compose up --build -d
+# Then run the TUI on the host:  go run ./cmd/tui
+#
+#   catalog  gRPC Catalog Service  :9092   catalog.db (manga)
+#   backend  Gin HTTP + WebSocket  :8080   mangahub.db (users, library, history)
+#            TCP progress sync     :9090
+#            UDP notifications     :9091/udp
+#
+# Settings come from .env (copy .env.example). Change MANGAHUB_JWT_SECRET and
+# MANGAHUB_ADMIN_PASSWORD for anything beyond a local demo.
 
 x-mangahub: &mangahub
   build: .
   image: mangahub:local
   restart: unless-stopped
-  environment: &env
-    MANGAHUB_CORE_ADDR: grpc-server:50051
-    MANGAHUB_JWT_SECRET: ${MANGAHUB_JWT_SECRET:-mangahub-dev-secret}
-    MANGAHUB_LOG_LEVEL: ${MANGAHUB_LOG_LEVEL:-info}
 
 services:
-  grpc-server:
+  catalog:
     <<: *mangahub
-    command: grpc-server
+    command: catalog
     environment:
-      <<: *env
+      MANGAHUB_CATALOG_LISTEN: ":9092"
+      MANGAHUB_CATALOG_DB_PATH: /app/db/catalog.db
+      MANGAHUB_JWT_SECRET: ${MANGAHUB_JWT_SECRET:-mangahub-dev-secret}
+      MANGAHUB_LOG_LEVEL: ${MANGAHUB_LOG_LEVEL:-info}
+    volumes:
+      - catalog-db:/app/db
+    ports:
+      - "9092:9092"
+
+  backend:
+    <<: *mangahub
+    command: backend
+    depends_on: [catalog]
+    environment:
+      MANGAHUB_CATALOG_ADDR: catalog:9092
+      MANGAHUB_CATALOG_TIMEOUT: ${MANGAHUB_CATALOG_TIMEOUT:-3s}
+      MANGAHUB_DB_PATH: /app/db/mangahub.db
+      MANGAHUB_JWT_SECRET: ${MANGAHUB_JWT_SECRET:-mangahub-dev-secret}
       MANGAHUB_ADMIN_USER: ${MANGAHUB_ADMIN_USER:-admin}
       MANGAHUB_ADMIN_PASSWORD: ${MANGAHUB_ADMIN_PASSWORD:-admin123}
+      MANGAHUB_LOG_LEVEL: ${MANGAHUB_LOG_LEVEL:-info}
     volumes:
-      - db:/app/db
-    ports:
-      - "50051:50051"
-
-  api-server:
-    <<: *mangahub
-    command: api-server
-    depends_on: [grpc-server]
+      - backend-db:/app/db
     ports:
       - "8080:8080"
+      - "9090:9090"
+      - "9091:9091/udp"
     healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://localhost:8080/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/api/health"]
       interval: 15s
       timeout: 3s
       retries: 3
 
-  tcp-server:
-    <<: *mangahub
-    command: tcp-server
-    depends_on: [grpc-server]
-    ports:
-      - "9090:9090"
-
-  udp-server:
-    <<: *mangahub
-    command: udp-server
-    depends_on: [grpc-server]
-    ports:
-      - "9091:9091/udp"
-
 volumes:
-  db:
+  catalog-db:
+  backend-db:

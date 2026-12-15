@@ -88,7 +88,7 @@ func syncCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			c, w, err := dialSync(cfg)
+			c, _, err := dialSync(cfg)
 			if err != nil {
 				return err
 			}
@@ -106,12 +106,12 @@ func syncCmd() *cobra.Command {
 					var e models.Reply
 					json.Unmarshal(line, &e)
 					return errors.New(e.Message)
-				case models.SyncProgress:
+				case models.SyncProgressSaved:
 					var u models.ProgressUpdate
 					json.Unmarshal(line, &u)
-					if u.MangaID == mangaID && u.Source == "tcp:"+w.Device {
-						fmt.Printf("Progress synced over TCP: %s chapter %s (%s), broadcast to your %d connected device(s).\n",
-							u.MangaTitle, chapters(u.Chapter, u.TotalChapters), statusLabel(u.Status), w.Devices)
+					if u.MangaID == mangaID {
+						fmt.Printf("Progress saved over TCP: %s chapter %s (%s, version %d), pushed to your other sessions.\n",
+							u.MangaTitle, chapters(u.Chapter, u.TotalChapters), statusLabel(u.Status), u.Version)
 						return nil
 					}
 				}
@@ -183,7 +183,7 @@ func monitor(ctx context.Context, c *syncConn) error {
 			return err
 		}
 		switch typ {
-		case models.SyncProgress:
+		case models.SyncProgressUpdated:
 			var u models.ProgressUpdate
 			json.Unmarshal(line, &u)
 			fmt.Printf("[%s] %s updated: %s -> chapter %s (%s)\n", clock(u.Timestamp), describeSource(u.Source),

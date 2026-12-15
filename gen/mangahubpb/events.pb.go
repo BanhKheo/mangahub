@@ -73,60 +73,6 @@ func (EventType) EnumDescriptor() ([]byte, []int) {
 	return file_events_proto_rawDescGZIP(), []int{0}
 }
 
-type SubscribeRequest struct {
-	state      protoimpl.MessageState `protogen:"open.v1"`
-	Subscriber string                 `protobuf:"bytes,1,opt,name=subscriber,proto3" json:"subscriber,omitempty"` // name used in logs
-	// Replays the buffered events with a larger seq before streaming new ones,
-	// so a server that lost its stream does not miss events. 0 = new events only.
-	AfterSeq      int64 `protobuf:"varint,2,opt,name=after_seq,json=afterSeq,proto3" json:"after_seq,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *SubscribeRequest) Reset() {
-	*x = SubscribeRequest{}
-	mi := &file_events_proto_msgTypes[0]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *SubscribeRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*SubscribeRequest) ProtoMessage() {}
-
-func (x *SubscribeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_events_proto_msgTypes[0]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use SubscribeRequest.ProtoReflect.Descriptor instead.
-func (*SubscribeRequest) Descriptor() ([]byte, []int) {
-	return file_events_proto_rawDescGZIP(), []int{0}
-}
-
-func (x *SubscribeRequest) GetSubscriber() string {
-	if x != nil {
-		return x.Subscriber
-	}
-	return ""
-}
-
-func (x *SubscribeRequest) GetAfterSeq() int64 {
-	if x != nil {
-		return x.AfterSeq
-	}
-	return 0
-}
-
 type Event struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Type          EventType              `protobuf:"varint,1,opt,name=type,proto3,enum=mangahub.v1.EventType" json:"type,omitempty"`
@@ -140,7 +86,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_events_proto_msgTypes[1]
+	mi := &file_events_proto_msgTypes[0]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -152,7 +98,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_events_proto_msgTypes[1]
+	mi := &file_events_proto_msgTypes[0]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -165,7 +111,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_events_proto_rawDescGZIP(), []int{1}
+	return file_events_proto_rawDescGZIP(), []int{0}
 }
 
 func (x *Event) GetType() EventType {
@@ -209,13 +155,14 @@ type ProgressUpdated struct {
 	Username      string                 `protobuf:"bytes,2,opt,name=username,proto3" json:"username,omitempty"`
 	Entry         *LibraryEntry          `protobuf:"bytes,3,opt,name=entry,proto3" json:"entry,omitempty"`
 	Source        string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`
+	OriginSession string                 `protobuf:"bytes,5,opt,name=origin_session,json=originSession,proto3" json:"origin_session,omitempty"` // TCP session that made the change, if any
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ProgressUpdated) Reset() {
 	*x = ProgressUpdated{}
-	mi := &file_events_proto_msgTypes[2]
+	mi := &file_events_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -227,7 +174,7 @@ func (x *ProgressUpdated) String() string {
 func (*ProgressUpdated) ProtoMessage() {}
 
 func (x *ProgressUpdated) ProtoReflect() protoreflect.Message {
-	mi := &file_events_proto_msgTypes[2]
+	mi := &file_events_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -240,7 +187,7 @@ func (x *ProgressUpdated) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProgressUpdated.ProtoReflect.Descriptor instead.
 func (*ProgressUpdated) Descriptor() ([]byte, []int) {
-	return file_events_proto_rawDescGZIP(), []int{2}
+	return file_events_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ProgressUpdated) GetUserId() int64 {
@@ -271,6 +218,13 @@ func (x *ProgressUpdated) GetSource() string {
 	return ""
 }
 
+func (x *ProgressUpdated) GetOriginSession() string {
+	if x != nil {
+		return x.OriginSession
+	}
+	return ""
+}
+
 type ChapterReleased struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	MangaId       string                 `protobuf:"bytes,1,opt,name=manga_id,json=mangaId,proto3" json:"manga_id,omitempty"`
@@ -283,7 +237,7 @@ type ChapterReleased struct {
 
 func (x *ChapterReleased) Reset() {
 	*x = ChapterReleased{}
-	mi := &file_events_proto_msgTypes[3]
+	mi := &file_events_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -295,7 +249,7 @@ func (x *ChapterReleased) String() string {
 func (*ChapterReleased) ProtoMessage() {}
 
 func (x *ChapterReleased) ProtoReflect() protoreflect.Message {
-	mi := &file_events_proto_msgTypes[3]
+	mi := &file_events_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -308,7 +262,7 @@ func (x *ChapterReleased) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ChapterReleased.ProtoReflect.Descriptor instead.
 func (*ChapterReleased) Descriptor() ([]byte, []int) {
-	return file_events_proto_rawDescGZIP(), []int{3}
+	return file_events_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *ChapterReleased) GetMangaId() string {
@@ -343,23 +297,19 @@ var File_events_proto protoreflect.FileDescriptor
 
 const file_events_proto_rawDesc = "" +
 	"\n" +
-	"\fevents.proto\x12\vmangahub.v1\x1a\rlibrary.proto\"O\n" +
-	"\x10SubscribeRequest\x12\x1e\n" +
-	"\n" +
-	"subscriber\x18\x01 \x01(\tR\n" +
-	"subscriber\x12\x1b\n" +
-	"\tafter_seq\x18\x02 \x01(\x03R\bafterSeq\"\xd0\x01\n" +
+	"\fevents.proto\x12\vmangahub.v1\x1a\rlibrary.proto\"\xd0\x01\n" +
 	"\x05Event\x12*\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x16.mangahub.v1.EventTypeR\x04type\x12\x17\n" +
 	"\aat_unix\x18\x02 \x01(\x03R\x06atUnix\x128\n" +
 	"\bprogress\x18\x03 \x01(\v2\x1c.mangahub.v1.ProgressUpdatedR\bprogress\x126\n" +
 	"\achapter\x18\x04 \x01(\v2\x1c.mangahub.v1.ChapterReleasedR\achapter\x12\x10\n" +
-	"\x03seq\x18\x05 \x01(\x03R\x03seq\"\x8f\x01\n" +
+	"\x03seq\x18\x05 \x01(\x03R\x03seq\"\xb6\x01\n" +
 	"\x0fProgressUpdated\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\x03R\x06userId\x12\x1a\n" +
 	"\busername\x18\x02 \x01(\tR\busername\x12/\n" +
 	"\x05entry\x18\x03 \x01(\v2\x19.mangahub.v1.LibraryEntryR\x05entry\x12\x16\n" +
-	"\x06source\x18\x04 \x01(\tR\x06source\"\x82\x01\n" +
+	"\x06source\x18\x04 \x01(\tR\x06source\x12%\n" +
+	"\x0eorigin_session\x18\x05 \x01(\tR\roriginSession\"\x82\x01\n" +
 	"\x0fChapterReleased\x12\x19\n" +
 	"\bmanga_id\x18\x01 \x01(\tR\amangaId\x12\x1f\n" +
 	"\vmanga_title\x18\x02 \x01(\tR\n" +
@@ -370,9 +320,7 @@ const file_events_proto_rawDesc = "" +
 	"\x16EVENT_TYPE_UNSPECIFIED\x10\x00\x12\x1f\n" +
 	"\x1bEVENT_TYPE_PROGRESS_UPDATED\x10\x01\x12\x1c\n" +
 	"\x18EVENT_TYPE_LIBRARY_ADDED\x10\x02\x12\x1f\n" +
-	"\x1bEVENT_TYPE_CHAPTER_RELEASED\x10\x032P\n" +
-	"\fEventService\x12@\n" +
-	"\tSubscribe\x12\x1d.mangahub.v1.SubscribeRequest\x1a\x12.mangahub.v1.Event0\x01B$Z\"mangahub/gen/mangahubpb;mangahubpbb\x06proto3"
+	"\x1bEVENT_TYPE_CHAPTER_RELEASED\x10\x03B$Z\"mangahub/gen/mangahubpb;mangahubpbb\x06proto3"
 
 var (
 	file_events_proto_rawDescOnce sync.Once
@@ -387,24 +335,21 @@ func file_events_proto_rawDescGZIP() []byte {
 }
 
 var file_events_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_events_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_events_proto_msgTypes = make([]protoimpl.MessageInfo, 3)
 var file_events_proto_goTypes = []any{
-	(EventType)(0),           // 0: mangahub.v1.EventType
-	(*SubscribeRequest)(nil), // 1: mangahub.v1.SubscribeRequest
-	(*Event)(nil),            // 2: mangahub.v1.Event
-	(*ProgressUpdated)(nil),  // 3: mangahub.v1.ProgressUpdated
-	(*ChapterReleased)(nil),  // 4: mangahub.v1.ChapterReleased
-	(*LibraryEntry)(nil),     // 5: mangahub.v1.LibraryEntry
+	(EventType)(0),          // 0: mangahub.v1.EventType
+	(*Event)(nil),           // 1: mangahub.v1.Event
+	(*ProgressUpdated)(nil), // 2: mangahub.v1.ProgressUpdated
+	(*ChapterReleased)(nil), // 3: mangahub.v1.ChapterReleased
+	(*LibraryEntry)(nil),    // 4: mangahub.v1.LibraryEntry
 }
 var file_events_proto_depIdxs = []int32{
 	0, // 0: mangahub.v1.Event.type:type_name -> mangahub.v1.EventType
-	3, // 1: mangahub.v1.Event.progress:type_name -> mangahub.v1.ProgressUpdated
-	4, // 2: mangahub.v1.Event.chapter:type_name -> mangahub.v1.ChapterReleased
-	5, // 3: mangahub.v1.ProgressUpdated.entry:type_name -> mangahub.v1.LibraryEntry
-	1, // 4: mangahub.v1.EventService.Subscribe:input_type -> mangahub.v1.SubscribeRequest
-	2, // 5: mangahub.v1.EventService.Subscribe:output_type -> mangahub.v1.Event
-	5, // [5:6] is the sub-list for method output_type
-	4, // [4:5] is the sub-list for method input_type
+	2, // 1: mangahub.v1.Event.progress:type_name -> mangahub.v1.ProgressUpdated
+	3, // 2: mangahub.v1.Event.chapter:type_name -> mangahub.v1.ChapterReleased
+	4, // 3: mangahub.v1.ProgressUpdated.entry:type_name -> mangahub.v1.LibraryEntry
+	4, // [4:4] is the sub-list for method output_type
+	4, // [4:4] is the sub-list for method input_type
 	4, // [4:4] is the sub-list for extension type_name
 	4, // [4:4] is the sub-list for extension extendee
 	0, // [0:4] is the sub-list for field type_name
@@ -422,9 +367,9 @@ func file_events_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_events_proto_rawDesc), len(file_events_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   4,
+			NumMessages:   3,
 			NumExtensions: 0,
-			NumServices:   1,
+			NumServices:   0,
 		},
 		GoTypes:           file_events_proto_goTypes,
 		DependencyIndexes: file_events_proto_depIdxs,

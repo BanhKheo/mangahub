@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"google.golang.org/grpc/codes"
@@ -46,9 +45,9 @@ func (s *APIServer) onEvent(e *pb.Event) {
 
 // checkRoom allows a chat room per manga id.
 func (s *APIServer) checkRoom(ctx context.Context, room string) error {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, s.core.CatalogTimeout())
 	defer cancel()
-	_, err := s.core.Manga.GetManga(ctx, &pb.GetMangaRequest{Id: room})
+	_, err := s.core.Catalog().GetManga(ctx, &pb.GetMangaRequest{Id: room})
 	if status.Code(err) == codes.NotFound {
 		return fmt.Errorf("no manga %q: rooms are \"general\" or a manga id", room)
 	}

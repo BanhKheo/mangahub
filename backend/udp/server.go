@@ -1,13 +1,15 @@
-// Package udp implements the chapter release notification server. Clients
-// register with a datagram carrying their token; when an admin releases a
-// chapter, every registered follower of that manga gets a notification and
-// confirms it with an ack. Unconfirmed notifications are sent again.
+// Package udp implements the chapter release notification server, part of
+// the Gin backend process. A client subscribes with a datagram carrying its
+// token, and the server records the datagram's return address. When an admin
+// releases a chapter, every subscribed address gets a new_chapter datagram
+// (all of them, or only followers of that manga, as the client asked) and
+// confirms it with an ack. Delivery is best-effort: unconfirmed
+// notifications are sent again a few times, then dropped.
 package udp
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net"
 	"sync"
@@ -15,9 +17,7 @@ import (
 	"time"
 
 	"mangahub/backend/auth"
-	"mangahub/backend/config"
-	"mangahub/backend/eventstream"
-	"mangahub/pkg/grpcclient"
+	"mangahub/backend/core"
 )
 
 const maxDatagram = 2048
@@ -28,7 +28,7 @@ type NotificationServer struct {
 	MaxAttempts   int           // sends per notification before giving up
 	ClientTTL     time.Duration // registrations expire without a ping for this long
 
-	core   *grpcclient.Client
+	events *core.Broker
 	tokens *auth.TokenManager
 	log    *slog.Logger
 	conn   *net.UDPConn
@@ -39,12 +39,12 @@ type NotificationServer struct {
 	nextID  atomic.Int64
 }
 
-func New(core *grpcclient.Client, tokens *auth.TokenManager, log *slog.Logger) *NotificationServer {
+func New(events *core.Broker, tokens *auth.TokenManager, log *slog.Logger) *NotificationServer {
 	return &NotificationServer{
 		RetryInterval: time.Second,
 		MaxAttempts:   3,
 		ClientTTL:     90 * time.Second,
-		core:          core,
+		events:        events,
 		tokens:        tokens,
 		log:           log,
 		clients:       map[string]*subscriber{},
@@ -52,29 +52,11 @@ func New(core *grpcclient.Client, tokens *auth.TokenManager, log *slog.Logger) *
 	}
 }
 
-// Run connects to the core and serves on cfg.UDPAddr until ctx is cancelled.
-func Run(ctx context.Context, cfg config.Config, log *slog.Logger) error {
-	core, err := grpcclient.Dial(cfg.CoreAddr)
-	if err != nil {
-		return err
-	}
-	defer core.Close()
-	addr, err := net.ResolveUDPAddr("udp", cfg.UDPAddr)
-	if err != nil {
-		return err
-	}
-	conn, err := net.ListenUDP("udp", addr)
-	if err != nil {
-		return fmt.Errorf("listen %s: %w", cfg.UDPAddr, err)
-	}
-	return New(core, auth.NewTokenManager(cfg.JWTSecret, auth.TokenTTL), log).Serve(ctx, conn)
-}
-
 // Serve reads datagrams from conn until ctx is cancelled.
 func (s *NotificationServer) Serve(ctx context.Context, conn *net.UDPConn) error {
 	s.conn = conn
 	s.log.Info("UDP notification server listening", "addr", conn.LocalAddr().String())
-	go eventstream.Subscribe(ctx, s.core.Events, "udp-server", s.tokens, s.log, s.onEvent)
+	go s.events.Follow(ctx, "udp", s.onEvent)
 	go s.maintain(ctx)
 	go func() {
 		<-ctx.Done()
