@@ -36,8 +36,8 @@ powershell -ExecutionPolicy Bypass -File scripts\run-tests.ps1
   run as well.
 
 The TC cases use a small catalog of 7 series, one per publication status:
-`one-piece` (ongoing, 1100 chapters), `frieren` (ongoing, unknown chapter
-count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
+`one-piece` (ongoing, 1100 chapters), `frieren` (ongoing, 0 chapters listed, so only chapter 0 is valid),
+`death-note` and `fruits-basket` (completed), `berserk` and `nana`
 (hiatus), `dead-tube` (cancelled).
 
 ## When the grader's list has a case that is not here
@@ -105,7 +105,7 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | TC-LIB-05 | adding the same manga twice is 409 |
 | TC-LIB-06 | adding an unknown manga is 404 |
 | TC-LIB-07 | invalid add requests are 400 |
-| TC-LIB-08 | unknown chapter count allows any chapter up to 100000 |
+| TC-LIB-08 | a manga listing 0 chapters accepts only chapter 0 |
 | TC-LIB-09 | list returns every entry with a total |
 | TC-LIB-10 | list filtered by status |
 | TC-LIB-11 | progress update on a planned manga moves it to reading |

@@ -5,17 +5,12 @@ import (
 	"mangahub/pkg/models"
 )
 
-// Upper bound for chapters of a manga whose chapter count is unknown (0).
-const maxUnknownChapters = 100000
-
-// checkChapter enforces 0 <= chapter <= total_chapters (F03). The total is
-// read from the catalog for every update, so a chapter release raises the
-// limit at once.
+// checkChapter enforces 0 <= chapter <= total_chapters (F03), as the spec
+// says, also when the catalog lists 0 chapters: then only 0 is accepted
+// until a chapter is released. The total is read from the catalog for every
+// update, so a release raises the limit at once.
 func checkChapter(chapter int32, m models.Manga) error {
 	limit := int32(m.TotalChapters)
-	if limit == 0 {
-		limit = maxUnknownChapters
-	}
 	if chapter < 0 || chapter > limit {
 		return rpc.Invalid("chapter %d is out of range for %s, valid range: 0-%d", chapter, m.Title, limit)
 	}

@@ -74,7 +74,7 @@ func TestAcceptanceLibrary(t *testing.T) {
 		cases := map[string]map[string]any{
 			"missing manga_id": {"status": "reading"},
 			"bad status":       {"manga_id": "frieren", "status": "finished"},
-			"chapter too high": {"manga_id": "frieren", "current_chapter": 100001},
+			"chapter too high": {"manga_id": "frieren", "current_chapter": 1}, // frieren lists 0 chapters
 			"negative chapter": {"manga_id": "frieren", "current_chapter": -1},
 			"rating 11":        {"manga_id": "frieren", "rating": 11},
 			"rating -1":        {"manga_id": "frieren", "rating": -1},
@@ -88,9 +88,11 @@ func TestAcceptanceLibrary(t *testing.T) {
 			t.Error("a rejected request added frieren")
 		}
 	})
-	t.Run("TC-LIB-08 unknown chapter count allows any chapter up to 100000", func(t *testing.T) {
+	t.Run("TC-LIB-08 a manga listing 0 chapters accepts only chapter 0", func(t *testing.T) {
 		code, e := add(t, alice, map[string]any{"manga_id": "frieren", "status": "reading", "current_chapter": 500})
-		if code != http.StatusCreated || e.CurrentChapter != 500 {
+		expectStatus(t, "chapter 500 of 0", code, http.StatusBadRequest, e.Error)
+		code, e = add(t, alice, map[string]any{"manga_id": "frieren", "status": "reading", "current_chapter": 0})
+		if code != http.StatusCreated || e.CurrentChapter != 0 {
 			t.Fatalf("frieren: %d %+v", code, e)
 		}
 	})
