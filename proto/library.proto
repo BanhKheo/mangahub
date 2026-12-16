@@ -47,6 +47,7 @@ message UpdateProgressRequest {
   optional string status = 3;
   optional int32 rating = 4;
   string source = 5; // who made the change, e.g. "http:web" or "tcp:laptop"
+  string origin_session = 6; // TCP session that sent the change, if any
 }
 
 message RemoveFromLibraryRequest {

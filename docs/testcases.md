@@ -140,7 +140,7 @@ count), `death-note` and `fruits-basket` (completed), `berserk` and `nana`
 | TC-TCP-05 | invalid, expired and service tokens are refused |
 | TC-TCP-06 | bad messages after auth get an error but keep the connection |
 | TC-TCP-07 | status reports the session |
-| TC-TCP-08 | a progress update reaches every device of the user, sender included |
+| TC-TCP-08 | a progress update reaches the user's other sessions, not the sender |
 | TC-TCP-09 | progress with a status |
 | TC-TCP-10 | invalid progress is rejected and not stored |
 | TC-TCP-11 | updates from HTTP and gRPC reach TCP devices |

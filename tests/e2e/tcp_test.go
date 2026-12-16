@@ -142,11 +142,11 @@ func TestProgressSyncAcrossHTTPAndTCP(t *testing.T) {
 
 	// An update sent from the phone over TCP reaches the laptop too.
 	phone.send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "one-piece", Chapter: ptr(int32(1096))})
-	for _, dev := range []*tcpClient{laptop, phone} {
+	for dev, want := range map[*tcpClient]string{laptop: models.SyncProgress, phone: "saved"} {
 		var u models.ProgressUpdate
 		dev.read(t, &u)
-		if u.Chapter != 1096 || u.Source != "tcp:phone" {
-			t.Fatalf("unexpected update %+v", u)
+		if u.Type != want || u.Chapter != 1096 || u.Source != "tcp:phone" {
+			t.Fatalf("want %s, got %+v", want, u)
 		}
 	}
 
@@ -288,26 +288,35 @@ func TestAcceptanceTCP(t *testing.T) {
 			t.Fatalf("status %+v", st)
 		}
 	})
-	t.Run("TC-TCP-08 a progress update reaches every device of the user, sender included", func(t *testing.T) {
+	t.Run("TC-TCP-08 a progress update reaches the user's other sessions, not the sender", func(t *testing.T) {
 		laptop, _ := s.dialTCP(t, alice.Token, "laptop")
 		phone, _ := s.dialTCP(t, alice.Token, "phone")
+		twin, _ := s.dialTCP(t, alice.Token, "phone") // same device name as the sender
 		bobDesk, _ := s.dialTCP(t, bob, "desk")
 		phone.send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "one-piece", Chapter: ptr(int32(42))})
-		for _, dev := range []*tcpClient{laptop, phone} {
-			var u models.ProgressUpdate
-			dev.next(t, models.SyncProgress, &u)
-			if u.MangaID != "one-piece" || u.Chapter != 42 || u.Source != "tcp:phone" || u.Username != "alice" ||
+		check := func(u models.ProgressUpdate, typ string) {
+			t.Helper()
+			if u.Type != typ || u.MangaID != "one-piece" || u.Chapter != 42 || u.Source != "tcp:phone" || u.Username != "alice" ||
 				u.UserID != alice.User.ID || u.MangaTitle != "One Piece" || u.TotalChapters != 1100 || u.Timestamp == 0 {
-				t.Fatalf("update %+v", u)
+				t.Fatalf("want %s, got %+v", typ, u)
 			}
 		}
+		var own models.ProgressUpdate
+		phone.read(t, &own) // the reply to its own request
+		check(own, "saved")
+		for _, dev := range []*tcpClient{laptop, twin} {
+			var u models.ProgressUpdate
+			dev.next(t, models.SyncProgress, &u)
+			check(u, models.SyncProgress)
+		}
+		phone.expectSilence(t)
 		bobDesk.expectSilence(t)
 	})
 	t.Run("TC-TCP-09 progress with a status", func(t *testing.T) {
 		c, _ := s.dialTCP(t, alice.Token, "laptop")
 		c.send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "death-note", Chapter: ptr(int32(108)), Status: "completed"})
 		var u models.ProgressUpdate
-		c.next(t, models.SyncProgress, &u)
+		c.next(t, "saved", &u)
 		if u.Status != "completed" || u.Chapter != 108 {
 			t.Fatalf("update %+v", u)
 		}
@@ -387,7 +396,11 @@ func TestAcceptanceTCP(t *testing.T) {
 		devs[3].send(t, models.SyncRequest{Type: models.SyncProgress, MangaID: "one-piece", Chapter: ptr(int32(7))})
 		for i, c := range devs {
 			var u models.ProgressUpdate
-			c.next(t, models.SyncProgress, &u)
+			want := models.SyncProgress
+			if i == 3 {
+				want = "saved"
+			}
+			c.next(t, want, &u)
 			if u.Chapter != 7 || u.Source != "tcp:dev3" {
 				t.Fatalf("device %d: %+v", i, u)
 			}
@@ -416,9 +429,9 @@ func TestAcceptanceTCP(t *testing.T) {
 		}
 		wg.Wait()
 		for i, p := range pairs {
-			for _, c := range []*tcpClient{p.a, p.b} {
+			for c, want := range map[*tcpClient]string{p.a: "saved", p.b: models.SyncProgress} {
 				var u models.ProgressUpdate
-				c.next(t, models.SyncProgress, &u)
+				c.next(t, want, &u)
 				if u.Chapter != p.ch {
 					t.Errorf("user %d got chapter %d, want %d", i, u.Chapter, p.ch)
 				}

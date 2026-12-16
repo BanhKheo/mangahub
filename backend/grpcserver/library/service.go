@@ -94,7 +94,7 @@ func (s *Service) AddToLibrary(ctx context.Context, req *pb.AddToLibraryRequest)
 	if err != nil {
 		return nil, rpc.Internal(s.log, "add entry", err)
 	}
-	return s.publishEntry(ctx, c, m.ID, pb.EventType_EVENT_TYPE_LIBRARY_ADDED, "")
+	return s.publishEntry(ctx, c, m.ID, pb.EventType_EVENT_TYPE_LIBRARY_ADDED, "", "")
 }
 
 // UpdateProgress changes chapter, status or rating of a library entry and
@@ -151,7 +151,8 @@ func (s *Service) UpdateProgress(ctx context.Context, req *pb.UpdateProgressRequ
 	if err := s.library.UpdateEntry(ctx, c.UserID, e); err != nil {
 		return nil, rpc.Internal(s.log, "update entry", err)
 	}
-	return s.publishEntry(ctx, c, e.MangaID, pb.EventType_EVENT_TYPE_PROGRESS_UPDATED, utils.Truncate(req.GetSource(), 40))
+	return s.publishEntry(ctx, c, e.MangaID, pb.EventType_EVENT_TYPE_PROGRESS_UPDATED,
+		utils.Truncate(req.GetSource(), 40), utils.Truncate(req.GetOriginSession(), 40))
 }
 
 // RemoveFromLibrary deletes a manga from the caller's reading list.
@@ -171,7 +172,7 @@ func (s *Service) RemoveFromLibrary(ctx context.Context, req *pb.RemoveFromLibra
 }
 
 // publishEntry reloads the entry, publishes it as an event and returns it.
-func (s *Service) publishEntry(ctx context.Context, c *auth.Claims, mangaID string, typ pb.EventType, source string) (*pb.LibraryEntry, error) {
+func (s *Service) publishEntry(ctx context.Context, c *auth.Claims, mangaID string, typ pb.EventType, source, origin string) (*pb.LibraryEntry, error) {
 	e, err := s.library.Entry(ctx, c.UserID, mangaID)
 	if err != nil {
 		return nil, rpc.Internal(s.log, "reload entry", err)
@@ -180,7 +181,7 @@ func (s *Service) publishEntry(ctx context.Context, c *auth.Claims, mangaID stri
 	s.broker.Publish(&pb.Event{
 		Type:     typ,
 		AtUnix:   time.Now().Unix(),
-		Progress: &pb.ProgressUpdated{UserId: c.UserID, Username: c.Username, Entry: entry, Source: source},
+		Progress: &pb.ProgressUpdated{UserId: c.UserID, Username: c.Username, Entry: entry, Source: source, OriginSession: origin},
 	})
 	return entry, nil
 }

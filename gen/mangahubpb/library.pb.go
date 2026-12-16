@@ -276,7 +276,8 @@ type UpdateProgressRequest struct {
 	CurrentChapter *int32                 `protobuf:"varint,2,opt,name=current_chapter,json=currentChapter,proto3,oneof" json:"current_chapter,omitempty"`
 	Status         *string                `protobuf:"bytes,3,opt,name=status,proto3,oneof" json:"status,omitempty"`
 	Rating         *int32                 `protobuf:"varint,4,opt,name=rating,proto3,oneof" json:"rating,omitempty"`
-	Source         string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"` // who made the change, e.g. "http:web" or "tcp:laptop"
+	Source         string                 `protobuf:"bytes,5,opt,name=source,proto3" json:"source,omitempty"`                                    // who made the change, e.g. "http:web" or "tcp:laptop"
+	OriginSession  string                 `protobuf:"bytes,6,opt,name=origin_session,json=originSession,proto3" json:"origin_session,omitempty"` // TCP session that sent the change, if any
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -342,6 +343,13 @@ func (x *UpdateProgressRequest) GetRating() int32 {
 func (x *UpdateProgressRequest) GetSource() string {
 	if x != nil {
 		return x.Source
+	}
+	return ""
+}
+
+func (x *UpdateProgressRequest) GetOriginSession() string {
+	if x != nil {
+		return x.OriginSession
 	}
 	return ""
 }
@@ -753,13 +761,14 @@ const file_library_proto_rawDesc = "" +
 	"\bmanga_id\x18\x01 \x01(\tR\amangaId\x12\x16\n" +
 	"\x06status\x18\x02 \x01(\tR\x06status\x12'\n" +
 	"\x0fcurrent_chapter\x18\x03 \x01(\x05R\x0ecurrentChapter\x12\x16\n" +
-	"\x06rating\x18\x04 \x01(\x05R\x06rating\"\xdc\x01\n" +
+	"\x06rating\x18\x04 \x01(\x05R\x06rating\"\x83\x02\n" +
 	"\x15UpdateProgressRequest\x12\x19\n" +
 	"\bmanga_id\x18\x01 \x01(\tR\amangaId\x12,\n" +
 	"\x0fcurrent_chapter\x18\x02 \x01(\x05H\x00R\x0ecurrentChapter\x88\x01\x01\x12\x1b\n" +
 	"\x06status\x18\x03 \x01(\tH\x01R\x06status\x88\x01\x01\x12\x1b\n" +
 	"\x06rating\x18\x04 \x01(\x05H\x02R\x06rating\x88\x01\x01\x12\x16\n" +
-	"\x06source\x18\x05 \x01(\tR\x06sourceB\x12\n" +
+	"\x06source\x18\x05 \x01(\tR\x06source\x12%\n" +
+	"\x0eorigin_session\x18\x06 \x01(\tR\roriginSessionB\x12\n" +
 	"\x10_current_chapterB\t\n" +
 	"\a_statusB\t\n" +
 	"\a_rating\"5\n" +

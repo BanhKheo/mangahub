@@ -81,7 +81,7 @@ func syncCmd() *cobra.Command {
 	var chapter int32
 	push := &cobra.Command{
 		Use:     "push",
-		Short:   "Send a progress update over TCP and wait for the broadcast",
+		Short:   "Send a progress update over TCP and wait until it is saved",
 		Example: "  mangahub sync push --manga-id one-piece --chapter 1096",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := requireLogin()
@@ -106,14 +106,12 @@ func syncCmd() *cobra.Command {
 					var e models.Reply
 					json.Unmarshal(line, &e)
 					return errors.New(e.Message)
-				case models.SyncProgress:
+				case models.SyncSaved:
 					var u models.ProgressUpdate
 					json.Unmarshal(line, &u)
-					if u.MangaID == mangaID && u.Source == "tcp:"+w.Device {
-						fmt.Printf("Progress synced over TCP: %s chapter %s (%s), broadcast to your %d connected device(s).\n",
-							u.MangaTitle, chapters(u.Chapter, u.TotalChapters), statusLabel(u.Status), w.Devices)
-						return nil
-					}
+					fmt.Printf("Progress synced over TCP: %s chapter %s (%s), sent to your %d other device(s).\n",
+						u.MangaTitle, chapters(u.Chapter, u.TotalChapters), statusLabel(u.Status), w.Devices-1)
+					return nil
 				}
 			}
 		},

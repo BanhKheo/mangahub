@@ -1,7 +1,7 @@
 // Package tcp implements the progress sync server. Clients keep a TCP
 // connection open and exchange newline-delimited JSON. Whenever a user's
-// progress changes — through HTTP, gRPC or another TCP device — every device
-// of that user receives the update.
+// progress changes — through HTTP, gRPC or another TCP device — every other
+// session of that user receives the update.
 package tcp
 
 import (

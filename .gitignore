@@ -64,3 +64,6 @@ desktop.ini
 
 # taste-skill working state (deal history, Chrome profiles)
 .taste-skill/
+
+# course report, kept local
+docs/report/

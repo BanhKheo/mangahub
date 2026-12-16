@@ -4,6 +4,7 @@ package models
 const (
 	SyncAuth     = "auth"     // client → server, first message
 	SyncProgress = "progress" // both ways
+	SyncSaved    = "saved"    // reply to the session that sent progress
 	SyncPing     = "ping"     // client → server
 	SyncStatus   = "status"   // both ways
 	SyncWelcome  = "welcome"  // server → client, after a successful auth
@@ -44,6 +45,7 @@ type ProgressUpdate struct {
 	Status        string `json:"status"`
 	Source        string `json:"source"` // who made the change, e.g. "http:web" or "tcp:laptop"
 	Timestamp     int64  `json:"timestamp"`
+	OriginSession string `json:"-"` // session that sent the change; not broadcast to it
 }
 
 // SyncStatusReply answers a status request.

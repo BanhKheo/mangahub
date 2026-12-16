@@ -71,7 +71,7 @@ phone (TCP)        tcp-server            core               api-server     lapto
     │                        │─────────────►│ validate, UPDATE    │              │
     │                        │              │ publish PROGRESS_UPDATED (seq n)   │
     │                        │◄── event ────┤──── event ─────────►│ (ignored)    │
-    │◄── {"type":"progress"} ┤ Broadcast chan → every conn of the user ─────────►│
+    │◄── {"type":"saved"} ──┤ Broadcast chan → the user's other conns ─────────►│
 ```
 
 The same happens when the update comes from HTTP (`PUT /users/progress`), the

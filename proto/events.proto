@@ -40,6 +40,7 @@ message ProgressUpdated {
   string username = 2;
   LibraryEntry entry = 3;
   string source = 4;
+  string origin_session = 5; // TCP session to leave out of the broadcast
 }
 
 message ChapterReleased {

@@ -20,16 +20,18 @@ One JSON object per line (`\n`-terminated), in both directions.
 | ← | `{"type":"welcome","session_id":"sess_1a2b3c4d5e6f","user_id":2,"username":"alice","device":"laptop","devices":2}` |
 | → | `{"type":"progress","manga_id":"one-piece","chapter":1096}` — optional `"status"` |
 | ← | `{"type":"progress","user_id":2,"username":"alice","manga_id":"one-piece","manga_title":"One Piece","chapter":1096,"total_chapters":1160,"status":"reading","source":"tcp:laptop","timestamp":1790873600}` |
+| ← | `{"type":"saved",...}` — same fields as `progress`, only to the session that sent the change |
 | → | `{"type":"status"}` |
 | ← | `{"type":"status","session_id":"...","device":"laptop","devices":2,"connected_at":...,"messages_sent":5,"messages_received":3}` |
 | → / ← | `{"type":"ping"}` / `{"type":"pong"}` |
 | ← | `{"type":"error","message":"chapter 5000 is out of range for One Piece, valid range: 0-1160"}` |
 | ← | `{"type":"bye","message":"server shutting down"}` before the server closes |
 
-A `progress` message from a client is saved through the core; success shows
-up as the `progress` broadcast that every device of the user receives,
-including the sender. Updates made over HTTP or gRPC are broadcast the same
-way. Only the user's own devices receive their updates.
+A `progress` message from a client is saved through the core. The sending
+session gets a `saved` reply with the same fields; the user's other sessions
+get the `progress` broadcast. Updates made over HTTP or gRPC are broadcast to
+all of the user's sessions. Only the user's own devices receive their
+updates.
 
 Try it by hand:
 
