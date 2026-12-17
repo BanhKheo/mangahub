@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"mangahub/backend/auth"
 	"mangahub/pkg/models"
 	"mangahub/pkg/utils"
 )
@@ -38,7 +39,7 @@ type client struct {
 	userID      int64
 	username    string
 	device      string
-	token       string
+	claims      *auth.Claims // verified once at auth; checked for expiry on each change
 	connectedAt time.Time
 	sent        atomic.Int64
 	received    atomic.Int64
@@ -144,7 +145,7 @@ func (s *ProgressSyncServer) authenticate(conn net.Conn, reader *bufio.Scanner) 
 		userID:      claims.UserID,
 		username:    claims.Username,
 		device:      device,
-		token:       req.Token,
+		claims:      claims,
 		connectedAt: time.Now(),
 		send:        make(chan []byte, sendBuffer),
 	}, nil

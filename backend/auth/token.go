@@ -13,8 +13,8 @@ import (
 const (
 	RoleUser  = "user"
 	RoleAdmin = "admin"
-	// RoleService is carried by the tokens the HTTP, TCP and UDP servers mint
-	// for themselves to subscribe to the gRPC event stream.
+	// RoleService is carried by the token the backend mints for itself when
+	// it calls a catalog method that changes data (UpdateChapters).
 	RoleService = "service"
 
 	TokenTTL = 24 * time.Hour
@@ -30,9 +30,16 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
-// TokenManager signs and checks HS256 tokens. Every server uses the same
-// secret, so a token issued by the gRPC server is accepted by the HTTP, TCP
-// and UDP servers too.
+// Expired reports whether the token's expiry time has passed. A long-lived
+// TCP session keeps the claims it authenticated with, so per-user calls
+// check this again instead of trusting them forever.
+func (c *Claims) Expired(now time.Time) bool {
+	return c.ExpiresAt != nil && !now.Before(c.ExpiresAt.Time)
+}
+
+// TokenManager signs and checks HS256 tokens. The backend and the catalog
+// share the secret, so the catalog accepts the service token the backend
+// issues, and the HTTP, TCP, UDP and WebSocket servers accept user tokens.
 type TokenManager struct {
 	secret []byte
 	ttl    time.Duration
@@ -43,7 +50,15 @@ func NewTokenManager(secret string, ttl time.Duration) *TokenManager {
 }
 
 func (m *TokenManager) Issue(userID int64, username, role string) (string, error) {
+	token, _, err := m.IssueWithExpiry(userID, username, role)
+	return token, err
+}
+
+// IssueWithExpiry signs a token and also returns when it expires, so callers
+// can report the expiry without parsing the token they just signed.
+func (m *TokenManager) IssueWithExpiry(userID int64, username, role string) (string, time.Time, error) {
 	now := time.Now()
+	expires := now.Add(m.ttl)
 	claims := Claims{
 		UserID:   userID,
 		Username: username,
@@ -52,10 +67,11 @@ func (m *TokenManager) Issue(userID int64, username, role string) (string, error
 			Issuer:    "mangahub",
 			Subject:   strconv.FormatInt(userID, 10),
 			IssuedAt:  jwt.NewNumericDate(now),
-			ExpiresAt: jwt.NewNumericDate(now.Add(m.ttl)),
+			ExpiresAt: jwt.NewNumericDate(expires),
 		},
 	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(m.secret)
+	token, err := jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(m.secret)
+	return token, expires, err
 }
 
 func (m *TokenManager) Verify(token string) (*Claims, error) {

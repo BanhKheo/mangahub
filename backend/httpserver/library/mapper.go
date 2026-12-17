@@ -1,18 +1,18 @@
 package library
 
-import pb "mangahub/gen/mangahubpb"
+import "mangahub/backend/core"
 
-func EntryFromProto(e *pb.LibraryEntry) Entry {
+// EntryFrom is the JSON form of a library entry.
+func EntryFrom(e core.LibraryEntry) Entry {
 	return Entry{
-		MangaID: e.GetMangaId(), MangaTitle: e.GetMangaTitle(), Status: e.GetStatus(), CurrentChapter: e.GetCurrentChapter(),
-		TotalChapters: e.GetTotalChapters(), Rating: e.GetRating(), UpdatedAt: e.GetUpdatedAtUnix(),
-		Version: e.GetVersion(),
+		MangaID: e.MangaID, MangaTitle: e.MangaTitle, Status: e.Status, CurrentChapter: e.CurrentChapter,
+		TotalChapters: e.TotalChapters, Rating: e.Rating, UpdatedAt: e.UpdatedAt, Version: e.Version,
 	}
 }
 
-func historyFromProto(e *pb.HistoryEntry) HistoryEntry {
+func historyFrom(e core.HistoryEntry) HistoryEntry {
 	return HistoryEntry{
-		MangaID: e.GetMangaId(), MangaTitle: e.GetMangaTitle(), CoverURL: e.GetCoverUrl(),
-		ChapterID: e.GetChapterId(), Chapter: e.GetChapter(), ReadAt: e.GetReadAtUnix(),
+		MangaID: e.MangaID, MangaTitle: e.MangaTitle, CoverURL: e.CoverURL,
+		ChapterID: e.ChapterID, Chapter: e.Chapter, ReadAt: e.ReadAt,
 	}
 }

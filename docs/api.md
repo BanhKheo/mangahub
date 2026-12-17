@@ -231,10 +231,14 @@ deadline (`MANGAHUB_CATALOG_TIMEOUT`, 3 s). Reads are public;
 | `UpdateChapters(UpdateChaptersRequest{manga_id, total_chapters}) → Manga` | `FailedPrecondition` for a completed series, `InvalidArgument` if the total goes down |
 | `grpc.health.v1.Health/Check` | |
 
-[proto/auth.proto](../proto/auth.proto) and [proto/library.proto](../proto/library.proto)
-describe the backend's own services. They are not served over the network:
-the backend's HTTP, TCP and UDP parts call them in-process through the
-generated client interfaces ([backend/core/local.go](../backend/core/local.go)).
+MangaService is the only gRPC service, and [proto/manga.proto](../proto/manga.proto)
+is the only `.proto` file. Accounts, libraries, history and events never
+leave the backend process, so they are plain Go types
+([backend/core/types.go](../backend/core/types.go)) and the HTTP, TCP and UDP
+parts call the core's methods directly.
+
+Only `UpdateChapters` needs a token. The backend sends its own service token
+for it (`role: service`); it never forwards a user's token to the catalog.
 
 Reflection is enabled, so [grpcurl](https://github.com/fullstorydev/grpcurl) works:
 
@@ -247,10 +251,9 @@ Or with the CLI: `mangahub grpc manga get --id one-piece`.
 
 ### Regenerating the Go contract
 
-Edit the feature's `.proto` file. Each file contains the RPCs and messages
-for one service. [mangahub.proto](../proto/mangahub.proto) re-exports the
-contract for consumers that import it as a whole. All files share the
-`mangahub.v1` Protobuf package and the `mangahub/gen/mangahubpb` Go import path.
+Edit [proto/manga.proto](../proto/manga.proto). It uses the `mangahub.v1`
+Protobuf package and the `mangahub/gen/mangahubpb` Go import path. Only add
+new fields with new numbers; do not renumber or retype existing ones.
 
 With `protoc`, `protoc-gen-go` and `protoc-gen-go-grpc` on PATH, run
 `make proto` at the repository root. The equivalent in PowerShell is

@@ -12,5 +12,5 @@ func WithClaims(ctx context.Context, c *Claims) context.Context {
 // ClaimsFrom returns the user stored by WithClaims.
 func ClaimsFrom(ctx context.Context) (*Claims, bool) {
 	c, ok := ctx.Value(claimsKey{}).(*Claims)
-	return c, ok
+	return c, ok && c != nil
 }

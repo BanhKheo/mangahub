@@ -22,12 +22,13 @@ import (
 	"mangahub/pkg/models"
 )
 
-// Core bundles the backend's data and services. Auth and Library expose the
-// services with the generated client interfaces, so the HTTP, TCP and
-// WebSocket code call them the same way whatever runs behind them.
+// Core bundles the backend's data and services. Auth and Library run in this
+// process: the HTTP, TCP and WebSocket code call their methods directly, with
+// the caller's verified claims in the context (auth.WithClaims). Only the
+// Catalog Service is reached over the network, with gRPC.
 type Core struct {
-	Auth    pb.AuthServiceClient
-	Library pb.LibraryServiceClient
+	Auth    *AuthService
+	Library *LibraryService
 	Events  *Broker
 
 	db       *sql.DB
@@ -58,8 +59,8 @@ func Open(dbPath string, catalog pb.MangaServiceClient, timeout time.Duration, t
 		tokens:   tokens,
 		log:      log,
 	}
-	c.Auth = localAuth{svc: &AuthService{accounts: c.accounts, tokens: tokens, log: log}, tokens: tokens}
-	c.Library = localLibrary{svc: &LibraryService{core: c}, tokens: tokens}
+	c.Auth = &AuthService{accounts: c.accounts, tokens: tokens, log: log}
+	c.Library = &LibraryService{core: c}
 	return c, nil
 }
 
@@ -129,6 +130,8 @@ func MangaFromPB(m *pb.Manga) models.Manga {
 }
 
 // serviceContext carries a service token for catalog calls that change data.
+// grpcclient.WithToken replaces any authorization already in ctx, so the
+// catalog always sees the backend's service identity here, never a user's.
 func (c *Core) serviceContext(ctx context.Context) (context.Context, error) {
 	token, err := c.tokens.Issue(0, "backend", auth.RoleService)
 	if err != nil {

@@ -10,8 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	tokenauth "mangahub/backend/auth"
+	"mangahub/backend/core"
 	"mangahub/backend/httpserver/internal/httpx"
-	"mangahub/backend/httpserver/library"
 	pb "mangahub/gen/mangahubpb"
 )
 
@@ -66,9 +66,9 @@ func (h *handler) relatedManga(c *gin.Context) {
 	defer cancel()
 	var exclude []string
 	if _, ok := httpx.Claims(c); ok {
-		if lib, err := h.Library.GetLibrary(ctx, &pb.GetLibraryRequest{}); err == nil {
-			for _, e := range lib.GetItems() {
-				exclude = append(exclude, e.GetMangaId())
+		if entries, err := h.Library.Entries(ctx); err == nil {
+			for _, e := range entries {
+				exclude = append(exclude, e.MangaID)
 			}
 		}
 	}
@@ -83,8 +83,9 @@ func (h *handler) relatedManga(c *gin.Context) {
 }
 
 // withEntries converts a page of manga and, for a logged-in caller, attaches
-// their library entry to each title in it. It costs one library call per
-// page; when that call fails the page is still returned, without entries.
+// their library entry to each title in it. It costs one database read per
+// page and no catalog call; when the read fails the page is still returned,
+// without entries.
 func (h *handler) withEntries(ctx context.Context, c *gin.Context, list []*pb.Manga) []mangaJSON {
 	items := make([]mangaJSON, 0, len(list))
 	for _, m := range list {
@@ -93,17 +94,18 @@ func (h *handler) withEntries(ctx context.Context, c *gin.Context, list []*pb.Ma
 	if _, ok := httpx.Claims(c); !ok || len(items) == 0 {
 		return items
 	}
-	lib, err := h.Library.GetLibrary(ctx, &pb.GetLibraryRequest{})
+	entries, err := h.Library.Entries(ctx)
 	if err != nil {
 		return items
 	}
-	byID := map[string]*library.Entry{}
-	for _, e := range lib.GetItems() {
-		entry := library.EntryFromProto(e)
-		byID[e.GetMangaId()] = &entry
+	byID := make(map[string]core.LibraryEntry, len(entries))
+	for _, e := range entries {
+		byID[e.MangaID] = e
 	}
 	for i := range items {
-		items[i].MyEntry = byID[items[i].ID]
+		if e, ok := byID[items[i].ID]; ok {
+			items[i].MyEntry = myEntry(e, items[i])
+		}
 	}
 	return items
 }
@@ -134,11 +136,11 @@ func (h *handler) getManga(c *gin.Context) {
 	}
 	out := toManga(m)
 	if _, ok := httpx.Claims(c); ok {
-		if lib, err := h.Library.GetLibrary(ctx, &pb.GetLibraryRequest{}); err == nil {
-			for _, e := range lib.GetItems() {
-				if e.GetMangaId() == m.GetId() {
-					entry := library.EntryFromProto(e)
-					out.MyEntry = &entry
+		if entries, err := h.Library.Entries(ctx); err == nil {
+			for _, e := range entries {
+				if e.MangaID == out.ID {
+					out.MyEntry = myEntry(e, out)
+					break
 				}
 			}
 		}

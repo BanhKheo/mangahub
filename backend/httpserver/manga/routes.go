@@ -7,6 +7,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"mangahub/backend/core"
 	pb "mangahub/gen/mangahubpb"
 )
 
@@ -16,10 +17,16 @@ type Releaser interface {
 	ReleaseChapter(ctx context.Context, mangaID, by string) (*pb.Manga, error)
 }
 
+// Library gives the caller's library rows; *core.LibraryService implements
+// it in-process and reads the caller from ctx.
+type Library interface {
+	Entries(ctx context.Context) ([]core.LibraryEntry, error)
+}
+
 // Deps are what the manga handlers call.
 type Deps struct {
-	Catalog  pb.MangaServiceClient   // the Catalog Service, over gRPC
-	Library  pb.LibraryServiceClient // the caller's library, in-process
+	Catalog  pb.MangaServiceClient // the Catalog Service, over gRPC
+	Library  Library               // the caller's library, in-process
 	Releaser Releaser
 	Timeout  time.Duration // deadline of each catalog call
 }

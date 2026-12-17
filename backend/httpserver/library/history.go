@@ -7,7 +7,6 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"mangahub/backend/httpserver/internal/httpx"
-	pb "mangahub/gen/mangahubpb"
 )
 
 // GET /users/history?limit=50: the chapters the caller opened, newest first.
@@ -19,14 +18,14 @@ func (h *handler) getHistory(c *gin.Context) {
 	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	resp, err := h.library.GetHistory(ctx, &pb.GetHistoryRequest{Limit: int32(limit)})
+	entries, err := h.library.GetHistory(ctx, limit)
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
-	items := make([]HistoryEntry, 0, len(resp.GetItems()))
-	for _, e := range resp.GetItems() {
-		items = append(items, historyFromProto(e))
+	items := make([]HistoryEntry, len(entries))
+	for i, e := range entries {
+		items[i] = historyFrom(e)
 	}
 	c.JSON(http.StatusOK, historyResponse{Items: items})
 }
@@ -41,19 +40,19 @@ func (h *handler) recordHistory(c *gin.Context) {
 	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	e, err := h.library.RecordHistory(ctx, &pb.RecordHistoryRequest{MangaId: req.MangaID, ChapterId: req.ChapterID, Chapter: req.Chapter})
+	e, err := h.library.RecordHistory(ctx, req.MangaID, req.ChapterID, req.Chapter)
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
-	c.JSON(http.StatusCreated, historyFromProto(e))
+	c.JSON(http.StatusCreated, historyFrom(e))
 }
 
 // DELETE /users/history
 func (h *handler) clearHistory(c *gin.Context) {
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	if _, err := h.library.ClearHistory(ctx, &pb.ClearHistoryRequest{}); err != nil {
+	if err := h.library.ClearHistory(ctx); err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}

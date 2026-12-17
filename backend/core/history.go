@@ -7,7 +7,6 @@ import (
 
 	"mangahub/backend/core/store"
 	"mangahub/backend/internal/rpc"
-	pb "mangahub/gen/mangahubpb"
 	"mangahub/pkg/models"
 )
 
@@ -16,12 +15,11 @@ import (
 var chapterIDRe = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
 
 // GetHistory lists the chapters the caller opened, newest first (R-4, P-6).
-func (s *LibraryService) GetHistory(ctx context.Context, req *pb.GetHistoryRequest) (*pb.GetHistoryResponse, error) {
+func (s *LibraryService) GetHistory(ctx context.Context, limit int) ([]HistoryEntry, error) {
 	c, err := rpc.CurrentUser(ctx)
 	if err != nil {
 		return nil, err
 	}
-	limit := int(req.GetLimit())
 	if limit < 0 || limit > store.HistoryLimit {
 		return nil, rpc.Invalid("limit must be 0-%d", store.HistoryLimit)
 	}
@@ -37,61 +35,61 @@ func (s *LibraryService) GetHistory(ctx context.Context, req *pb.GetHistoryReque
 		ids[i] = v.MangaID
 	}
 	titles := s.core.lookup(ctx, ids)
-	resp := &pb.GetHistoryResponse{}
-	for _, v := range visits {
-		resp.Items = append(resp.Items, visitToPB(v, titles[v.MangaID]))
+	out := make([]HistoryEntry, len(visits))
+	for i, v := range visits {
+		out[i] = historyFrom(v, titles[v.MangaID])
 	}
-	return resp, nil
+	return out, nil
 }
 
 // RecordHistory notes that the caller opened a chapter.
-func (s *LibraryService) RecordHistory(ctx context.Context, req *pb.RecordHistoryRequest) (*pb.HistoryEntry, error) {
+func (s *LibraryService) RecordHistory(ctx context.Context, mangaID, chapterID, chapter string) (HistoryEntry, error) {
 	c, err := rpc.CurrentUser(ctx)
 	if err != nil {
-		return nil, err
+		return HistoryEntry{}, err
 	}
-	label := strings.TrimSpace(req.GetChapter())
+	label := strings.TrimSpace(chapter)
 	switch {
-	case req.GetMangaId() == "":
-		return nil, rpc.Invalid("manga_id is required")
-	case !chapterIDRe.MatchString(req.GetChapterId()):
-		return nil, rpc.Invalid("chapter_id must be 1-64 letters, digits or dashes")
+	case mangaID == "":
+		return HistoryEntry{}, rpc.Invalid("manga_id is required")
+	case !chapterIDRe.MatchString(chapterID):
+		return HistoryEntry{}, rpc.Invalid("chapter_id must be 1-64 letters, digits or dashes")
 	case len(label) > 32:
-		return nil, rpc.Invalid("chapter label is too long")
+		return HistoryEntry{}, rpc.Invalid("chapter label is too long")
 	}
-	m, err := s.core.manga(ctx, req.GetMangaId())
+	m, err := s.core.manga(ctx, mangaID)
 	if err != nil {
-		return nil, err
+		return HistoryEntry{}, err
 	}
-	v, err := s.core.history.Record(ctx, c.UserID, m.ID, req.GetChapterId(), label)
+	v, err := s.core.history.Record(ctx, c.UserID, m.ID, chapterID, label)
 	if err != nil {
-		return nil, rpc.Internal(s.core.log, "record history", err)
+		return HistoryEntry{}, rpc.Internal(s.core.log, "record history", err)
 	}
-	return visitToPB(v, &m), nil
+	return historyFrom(v, &m), nil
 }
 
 // ClearHistory deletes the caller's reading history.
-func (s *LibraryService) ClearHistory(ctx context.Context, _ *pb.ClearHistoryRequest) (*pb.ClearHistoryResponse, error) {
+func (s *LibraryService) ClearHistory(ctx context.Context) error {
 	c, err := rpc.CurrentUser(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if err := s.core.history.Clear(ctx, c.UserID); err != nil {
-		return nil, rpc.Internal(s.core.log, "clear history", err)
+		return rpc.Internal(s.core.log, "clear history", err)
 	}
-	return &pb.ClearHistoryResponse{}, nil
+	return nil
 }
 
-func visitToPB(v store.Visit, m *models.Manga) *pb.HistoryEntry {
-	out := &pb.HistoryEntry{
-		MangaId:    v.MangaID,
+func historyFrom(v store.Visit, m *models.Manga) HistoryEntry {
+	out := HistoryEntry{
+		MangaID:    v.MangaID,
 		MangaTitle: v.MangaID,
-		ChapterId:  v.ChapterID,
+		ChapterID:  v.ChapterID,
 		Chapter:    v.Chapter,
-		ReadAtUnix: v.ReadAt,
+		ReadAt:     v.ReadAt,
 	}
 	if m != nil {
-		out.MangaTitle, out.CoverUrl = m.Title, m.CoverURL
+		out.MangaTitle, out.CoverURL = m.Title, m.CoverURL
 	}
 	return out
 }

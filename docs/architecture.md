@@ -28,15 +28,18 @@
 | TUI | [frontend/tui](../frontend/tui) | nothing; it is a client of the backend |
 
 The backend is one process: the HTTP, TCP and UDP servers share the core and
-its event bus by plain function calls. The core implements the generated
-`AuthServiceClient` and `LibraryServiceClient` interfaces in-process
-([backend/core/local.go](../backend/core/local.go)), so the handlers are
-written against the gRPC contract but no extra network hop is made. The only
-network call between servers is backend → catalog over gRPC.
+its event bus by plain function calls, with plain Go types
+([backend/core/types.go](../backend/core/types.go)). Each edge verifies the
+JWT once (HTTP middleware, TCP `auth`, WebSocket `join`) and passes the
+verified claims down in the context. The only network call between servers
+is backend → catalog over gRPC, and [proto/manga.proto](../proto/manga.proto)
+is the only `.proto` file.
 
 The library stores manga ids only. Titles and chapter counts come from the
 catalog when needed: the library list looks them up 8 at a time, and a
-progress update reads the manga to check the chapter range.
+progress update reads the manga to check the chapter range. Search and
+manga pages attach the caller's entries from the database alone
+(`LibraryService.Entries`), since they already hold the manga.
 
 ### Where to make changes
 
