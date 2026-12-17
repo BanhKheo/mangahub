@@ -1,0 +1,2076 @@
+{
+  "info": {
+    "_postman_id": "551ff462-87df-596c-bd59-f1adb02c7437",
+    "name": "MangaHub demo",
+    "description": "MangaHub live demo checks (spec v3.0).\n\nRun folders 0-5 in order with the Collection Runner. Folder 6 needs the catalog stopped, folder 7 a restarted backend.\n\nPostman can only test the HTTP part of the demo. The other protocols:\n- WebSocket chat: New > WebSocket, URL ws://localhost:8080/ws, send {\"type\":\"join\",\"token\":\"<alice_token>\",\"room\":\"general\"}, then {\"type\":\"message\",\"message\":\"hi\"}. Open a second one with bob in room \"naruto\" to see that rooms are isolated.\n- gRPC: New > gRPC, URL localhost:9092, use server reflection, method mangahub.v1.MangaService/GetManga with {\"id\":\"one-piece\"}.\n- TCP progress sync and UDP notifications: Postman has no raw TCP or UDP. Use the TUI (go run ./cmd/tui), see docs/live-demo-script.vi.md.\n\nCollection variables: base_url, the demo accounts, and values the requests save (tokens, totals, versions).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Health",
+      "description": "Run first. Both servers must be up: `go run ./cmd/catalog` and `go run ./cmd/backend` (or `docker compose up -d`).",
+      "item": [
+        {
+          "name": "Health: backend and catalog ok",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"backend ok\", () => pm.expect(j.backend).to.eql(\"ok\"));",
+                  "pm.test(\"catalog (gRPC) ok\", () => pm.expect(j.catalog).to.eql(\"ok\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Auth (HTTP + JWT)",
+      "description": "Accounts used in the demo: alice / alice2026, bob / bob2026x, admin / admin123. Login saves the JWT in collection variables used by every later request.",
+      "item": [
+        {
+          "name": "Register alice (201, or 409 if it already exists)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{alice_user}}\",\n  \"email\": \"{{alice_user}}@example.com\",\n  \"password\": \"{{alice_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 created or 409 already exists\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register bob (201, or 409 if it already exists)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{bob_user}}\",\n  \"email\": \"{{bob_user}}@example.com\",\n  \"password\": \"{{bob_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"201 created or 409 already exists\", () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register with a weak password is refused (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/register",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "register"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"weakpass_user\",\n  \"email\": \"weak@example.com\",\n  \"password\": \"abc\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"error message\", () => pm.expect(j.error).to.be.a(\"string\").and.not.empty);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login with a wrong password (401)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{alice_user}}\",\n  \"password\": \"wrong-password-1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"generic message\", () => pm.expect(j.error).to.eql(\"invalid username or password\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login an unknown user gives the same 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"no_such_user_xyz\",\n  \"password\": \"whatever123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"same message as a wrong password\", () => pm.expect(j.error).to.eql(\"invalid username or password\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login alice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{alice_user}}\",\n  \"password\": \"{{alice_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"token returned\", () => pm.expect(j.token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"role is user\", () => pm.expect(j.user.role).to.eql(\"user\"));",
+                  "pm.collectionVariables.set(\"alice_token\", j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login bob",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{bob_user}}\",\n  \"password\": \"{{bob_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"token returned\", () => pm.expect(j.token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"role is user\", () => pm.expect(j.user.role).to.eql(\"user\"));",
+                  "pm.collectionVariables.set(\"bob_token\", j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{admin_user}}\",\n  \"password\": \"{{admin_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"token returned\", () => pm.expect(j.token).to.be.a(\"string\").and.not.empty);",
+                  "pm.test(\"role is admin\", () => pm.expect(j.user.role).to.eql(\"admin\"));",
+                  "pm.collectionVariables.set(\"admin_token\", j.token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me (alice)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"is alice\", () => pm.expect(j.user.username).to.eql(pm.collectionVariables.get(\"alice_user\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me without a token (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/me",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Manga via the Catalog Service (HTTP -> gRPC)",
+      "description": "Demo step 1. Gin has no manga table: every request here makes the backend call the Catalog Service over gRPC (SearchManga, GetManga, RelatedManga) with a 3 s deadline.",
+      "item": [
+        {
+          "name": "Search frieren",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/manga?q=frieren",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "manga"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "frieren"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"frieren found\", () => pm.expect(j.items.map(m => m.id)).to.include(\"frieren\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search everything, page of 5",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/manga?limit=5",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "manga"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "5"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"at most 5 items\", () => pm.expect(j.items.length).to.be.at.most(5));",
+                  "pm.test(\"total counts the whole catalog\", () => pm.expect(j.total).to.be.above(5));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get One Piece (saves its total)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/manga/one-piece",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "manga",
+                "one-piece"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"one-piece\", () => pm.expect(j.id).to.eql(\"one-piece\"));",
+                  "pm.test(\"has a chapter total\", () => pm.expect(j.total_chapters).to.be.above(0));",
+                  "pm.collectionVariables.set(\"one_piece_total\", j.total_chapters);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Get an unknown manga (404)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/manga/no-such-manga",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "manga",
+                "no-such-manga"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Related to One Piece",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/manga/one-piece/related?limit=3",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "manga",
+                "one-piece",
+                "related"
+              ],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "3"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"does not list one-piece itself\", () => pm.expect(j.items.map(m => m.id)).to.not.include(\"one-piece\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Library and progress (SQLite + version)",
+      "description": "Demo steps 1 and 2. Starts by removing alice's One Piece and Frieren entries so the folder can run again. After each saved change the backend pushes the entry over TCP to alice's OTHER sessions: with two TUIs logged in as alice you see them update while these requests run. Put a TUI's session id (status bar, sess_...) in the collection variable tcp_session to see that this session is skipped.",
+      "item": [
+        {
+          "name": "Clean up: remove One Piece (204 or 404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library/one-piece",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library",
+                "one-piece"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 or 404\", () => pm.expect(pm.response.code).to.be.oneOf([204, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Clean up: remove Frieren (204 or 404)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library/frieren",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library",
+                "frieren"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204 or 404\", () => pm.expect(pm.response.code).to.be.oneOf([204, 404]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add One Piece as reading (201, version 1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"manga_id\": \"one-piece\",\n  \"status\": \"reading\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"version starts at 1\", () => pm.expect(j.version).to.eql(1));",
+                  "pm.collectionVariables.set(\"op_version\", j.version);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add One Piece again (409)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"manga_id\": \"one-piece\",\n  \"status\": \"reading\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add an unknown manga (404)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"manga_id\": \"no-such-manga\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Add Frieren as reading",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"manga_id\": \"frieren\",\n  \"status\": \"reading\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Frieren -> chapter 10",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library/frieren/progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library",
+                "frieren",
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_chapter\": 10\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"chapter 10\", () => pm.expect(j.current_chapter).to.eql(10));",
+                  "pm.test(\"version 2\", () => pm.expect(j.version).to.eql(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "One Piece -> chapter 1095",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library/one-piece/progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library",
+                "one-piece",
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_chapter\": 1095\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const before = Number(pm.collectionVariables.get(\"op_version\"));",
+                  "pm.test(\"version grew by one\", () => pm.expect(j.version).to.eql(before + 1));",
+                  "pm.collectionVariables.set(\"op_version\", j.version);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "One Piece -> chapter 1100 (TCP push to other sessions)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              },
+              {
+                "key": "X-Mangahub-Session",
+                "value": "{{tcp_session}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library/one-piece/progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library",
+                "one-piece",
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_chapter\": 1100\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "Demo step 2. Watch alice's second TUI: it shows 1100 without a refresh, bob's TUI does not change."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const before = Number(pm.collectionVariables.get(\"op_version\"));",
+                  "pm.test(\"chapter 1100\", () => pm.expect(j.current_chapter).to.eql(1100));",
+                  "pm.test(\"version grew by one\", () => pm.expect(j.version).to.eql(before + 1));",
+                  "pm.collectionVariables.set(\"op_version\", j.version);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Alice's library has both, with titles from the catalog",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const e = (j.items || []).find(x => x.manga_id === \"one-piece\");",
+                  "pm.test(\"one-piece at 1100\", () => pm.expect(e && e.current_chapter).to.eql(1100));",
+                  "pm.test(\"title filled in from the catalog\", () => pm.expect(e && e.manga_title).to.eql(\"One Piece\"));",
+                  "pm.test(\"frieren present\", () => pm.expect(j.items.map(x => x.manga_id)).to.include(\"frieren\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Library without a token (401)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Chapter release (gRPC UpdateChapters + UDP)",
+      "description": "Demo step 3. The admin release calls the catalog's UpdateChapters over gRPC, then the backend sends a UDP new_chapter datagram to every subscribed session of a follower. Subscribe in the TUIs first (F5, Enter) to see the notice; Postman cannot receive UDP.",
+      "item": [
+        {
+          "name": "Release as bob (403)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{bob_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/manga/one-piece/release",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "manga",
+                "one-piece",
+                "release"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 403\", () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Release One Piece as admin (total + 1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/manga/one-piece/release",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "manga",
+                "one-piece",
+                "release"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const before = Number(pm.collectionVariables.get(\"one_piece_total\"));",
+                  "pm.test(\"one more chapter\", () => pm.expect(j.total_chapters).to.eql(before + 1));",
+                  "pm.collectionVariables.set(\"one_piece_total\", j.total_chapters);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Release a completed series (422)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{admin_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/admin/manga/naruto/release",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "manga",
+                "naruto",
+                "release"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "The catalog has the new total",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/manga/one-piece",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "manga",
+                "one-piece"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"total matches the release\", () => pm.expect(j.total_chapters).to.eql(Number(pm.collectionVariables.get(\"one_piece_total\"))));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "5. Validation",
+      "description": "Demo step 7. The server checks 0 <= current_chapter <= total_chapters with the total read from the catalog, so nothing is saved and the version does not change.",
+      "item": [
+        {
+          "name": "Chapter above the total (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library/one-piece/progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library",
+                "one-piece",
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_chapter\": {{too_high}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"too_high\", Number(pm.collectionVariables.get(\"one_piece_total\")) + 39);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));",
+                  "const j = pm.response.json();",
+                  "const total = pm.collectionVariables.get(\"one_piece_total\");",
+                  "pm.test(\"explains the range\", () => pm.expect(j.error).to.include(\"valid range: 0-\" + total));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Negative chapter (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library/one-piece/progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library",
+                "one-piece",
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_chapter\": -1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Unknown status (400)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library/one-piece/progress",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library",
+                "one-piece",
+                "progress"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"finished\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 400\", () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Nothing changed: still 1100, same version",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const e = (j.items || []).find(x => x.manga_id === \"one-piece\");",
+                  "pm.test(\"chapter 1100\", () => pm.expect(e && e.current_chapter).to.eql(1100));",
+                  "pm.test(\"version unchanged\", () => pm.expect(e && e.version).to.eql(Number(pm.collectionVariables.get(\"op_version\"))));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "6. Catalog down (run only after stopping the catalog)",
+      "description": "Demo step 5. Stop the Catalog Service first (Ctrl+C in its terminal, or docker compose stop catalog), then run this folder. Every test here FAILS while the catalog is running: that is expected. Start the catalog again afterwards.",
+      "item": [
+        {
+          "name": "Search while the catalog is down (503 within the deadline)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/manga?q=naruto",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "manga"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "naruto"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", () => pm.response.to.have.status(503));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"clear message\", () => pm.expect(j.error).to.eql(\"the catalog service is unavailable, try again shortly\"));",
+                  "pm.test(\"answers within 4 s (deadline 3 s)\", () => pm.expect(pm.response.responseTime).to.be.below(4000));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Health reports degraded (503)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/health",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 503\", () => pm.response.to.have.status(503));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"catalog unavailable\", () => pm.expect(j.catalog).to.eql(\"unavailable\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login still works (users live in the backend)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/auth/login",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"{{alice_user}}\",\n  \"password\": \"{{alice_password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Library still loads (titles fall back to ids)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const e = (j.items || []).find(x => x.manga_id === \"one-piece\");",
+                  "pm.test(\"progress still there\", () => pm.expect(e && e.current_chapter).to.eql(1100));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "7. Persistence (run after restarting the backend)",
+      "description": "Demo step 6. Restart the backend (Ctrl+C and start it again, or docker compose restart backend), then run this folder. The JWT from folder 1 is still valid: tokens are signed, not stored.",
+      "item": [
+        {
+          "name": "Progress survived the restart",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/library",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "library"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "const e = (j.items || []).find(x => x.manga_id === \"one-piece\");",
+                  "const f = j.items.find(x => x.manga_id === \"frieren\");",
+                  "pm.test(\"one-piece still 1100\", () => pm.expect(e && e.current_chapter).to.eql(1100));",
+                  "pm.test(\"frieren still 10\", () => pm.expect(f && f.current_chapter).to.eql(10));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Released chapter survived (no reseed)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "X-Mangahub-Client",
+                "value": "postman"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{alice_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/manga/one-piece",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "api",
+                "manga",
+                "one-piece"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"status 200\", () => pm.response.to.have.status(200));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"total kept\", () => pm.expect(j.total_chapters).to.eql(Number(pm.collectionVariables.get(\"one_piece_total\"))));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080"
+    },
+    {
+      "key": "alice_user",
+      "value": "alice"
+    },
+    {
+      "key": "alice_password",
+      "value": "alice2026"
+    },
+    {
+      "key": "bob_user",
+      "value": "bob"
+    },
+    {
+      "key": "bob_password",
+      "value": "bob2026x"
+    },
+    {
+      "key": "admin_user",
+      "value": "admin"
+    },
+    {
+      "key": "admin_password",
+      "value": "admin123"
+    },
+    {
+      "key": "tcp_session",
+      "value": ""
+    },
+    {
+      "key": "alice_token",
+      "value": ""
+    },
+    {
+      "key": "bob_token",
+      "value": ""
+    },
+    {
+      "key": "admin_token",
+      "value": ""
+    },
+    {
+      "key": "one_piece_total",
+      "value": ""
+    },
+    {
+      "key": "op_version",
+      "value": ""
+    },
+    {
+      "key": "too_high",
+      "value": ""
+    }
+  ]
+}
