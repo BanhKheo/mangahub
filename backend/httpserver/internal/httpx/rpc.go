@@ -10,19 +10,22 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"mangahub/pkg/grpcclient"
+	"mangahub/backend/auth"
 )
 
 // callTimeout bounds a whole request's work. Each call to the Catalog
 // Service has its own, shorter deadline (MANGAHUB_CATALOG_TIMEOUT).
 const callTimeout = 5 * time.Second
 
-// RPCContext is the context for a service call, carrying the user's token
-// when the request had one.
+// RPCContext is the context for a call into the backend's services. It
+// carries the claims the middleware verified (auth.WithClaims), not the raw
+// token: the account and library services run in this process and read the
+// caller from ctx. Nothing here goes into gRPC metadata, so a user's token
+// is never forwarded to the Catalog Service.
 func RPCContext(c *gin.Context) (context.Context, context.CancelFunc) {
 	ctx := c.Request.Context()
-	if token := c.GetString(tokenKey); token != "" {
-		ctx = grpcclient.WithToken(ctx, token)
+	if claims, ok := Claims(c); ok {
+		ctx = auth.WithClaims(ctx, claims)
 	}
 	return context.WithTimeout(ctx, callTimeout)
 }

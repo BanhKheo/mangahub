@@ -15,9 +15,15 @@ import (
 
 	"mangahub/backend/auth"
 	"mangahub/backend/core"
-	pb "mangahub/gen/mangahubpb"
 	"mangahub/pkg/models"
 )
+
+// Library is the part of the library service the TCP server calls.
+// *core.LibraryService implements it in-process and reads the caller from
+// ctx (auth.WithClaims).
+type Library interface {
+	UpdateProgress(ctx context.Context, req core.UpdateProgressRequest) (core.LibraryEntry, error)
+}
 
 const DefaultMaxConns = 100
 
@@ -26,7 +32,7 @@ type ProgressSyncServer struct {
 	MaxConns  int
 	Broadcast chan models.ProgressUpdate // updates waiting to be sent to their user's devices
 
-	library pb.LibraryServiceClient
+	library Library
 	events  *core.Broker
 	tokens  *auth.TokenManager
 	log     *slog.Logger
@@ -37,7 +43,7 @@ type ProgressSyncServer struct {
 	wg          sync.WaitGroup
 }
 
-func New(library pb.LibraryServiceClient, events *core.Broker, tokens *auth.TokenManager, log *slog.Logger) *ProgressSyncServer {
+func New(library Library, events *core.Broker, tokens *auth.TokenManager, log *slog.Logger) *ProgressSyncServer {
 	return &ProgressSyncServer{
 		MaxConns:    DefaultMaxConns,
 		Broadcast:   make(chan models.ProgressUpdate, 256),

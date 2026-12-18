@@ -1,14 +1,10 @@
 package auth
 
-import pb "mangahub/gen/mangahubpb"
+import "mangahub/backend/core"
 
-func (h *handler) toAuth(r *pb.AuthResponse) authJSON {
-	out := authJSON{Token: r.GetToken(), User: userJSON{
-		ID: r.GetUser().GetId(), Username: r.GetUser().GetUsername(), Email: r.GetUser().GetEmail(),
-		Role: r.GetUser().GetRole(), CreatedAt: r.GetUser().GetCreatedAtUnix(),
+func toAuth(s core.Session) authJSON {
+	return authJSON{Token: s.Token, ExpiresAt: s.ExpiresAt, User: userJSON{
+		ID: s.User.ID, Username: s.User.Username, Email: s.User.Email,
+		Role: s.User.Role, CreatedAt: s.User.CreatedAt,
 	}}
-	if claims, err := h.tokens.Verify(r.GetToken()); err == nil && claims.ExpiresAt != nil {
-		out.ExpiresAt = claims.ExpiresAt.Unix()
-	}
-	return out
 }

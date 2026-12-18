@@ -13,7 +13,6 @@ import (
 	"mangahub/backend/core/store"
 	"mangahub/backend/internal/rpc"
 	"mangahub/backend/internal/sqlitedb"
-	pb "mangahub/gen/mangahubpb"
 	"mangahub/pkg/models"
 	"mangahub/pkg/utils"
 )
@@ -28,15 +27,15 @@ type LibraryService struct {
 // GetLibrary lists the caller's reading list, optionally one status only.
 // When the catalog is down the list is still returned, with the manga id as
 // title and an unknown chapter count.
-func (s *LibraryService) GetLibrary(ctx context.Context, req *pb.GetLibraryRequest) (*pb.GetLibraryResponse, error) {
+func (s *LibraryService) GetLibrary(ctx context.Context, status string) ([]LibraryEntry, error) {
 	c, err := rpc.CurrentUser(ctx)
 	if err != nil {
 		return nil, err
 	}
 	st := ""
-	if req.GetStatus() != "" {
-		if st = models.NormalizeLibraryStatus(req.GetStatus()); st == "" {
-			return nil, rpc.Invalid("unknown status %q", req.GetStatus())
+	if status != "" {
+		if st = models.NormalizeLibraryStatus(status); st == "" {
+			return nil, rpc.Invalid("unknown status %q", status)
 		}
 	}
 	entries, err := s.core.library.List(ctx, c.UserID, st)
@@ -48,91 +47,111 @@ func (s *LibraryService) GetLibrary(ctx context.Context, req *pb.GetLibraryReque
 		ids[i] = e.MangaID
 	}
 	titles := s.core.lookup(ctx, ids)
-	resp := &pb.GetLibraryResponse{}
-	for _, e := range entries {
-		resp.Items = append(resp.Items, entryToPB(e, titles[e.MangaID]))
+	out := make([]LibraryEntry, len(entries))
+	for i, e := range entries {
+		out[i] = entryFrom(e, titles[e.MangaID])
 	}
-	return resp, nil
+	return out, nil
 }
 
-// AddToLibrary adds a manga to the caller's reading list.
-func (s *LibraryService) AddToLibrary(ctx context.Context, req *pb.AddToLibraryRequest) (*pb.LibraryEntry, error) {
+// Entries lists the caller's library rows without asking the catalog for
+// titles and chapter counts (MangaTitle is the manga id, TotalChapters 0).
+// The manga handlers use it: they already hold the manga they attach the
+// entries to, so GetLibrary's catalog call per entry would be wasted.
+func (s *LibraryService) Entries(ctx context.Context) ([]LibraryEntry, error) {
 	c, err := rpc.CurrentUser(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if req.GetMangaId() == "" {
-		return nil, rpc.Invalid("manga_id is required")
-	}
-	m, err := s.core.manga(ctx, req.GetMangaId())
+	entries, err := s.core.library.List(ctx, c.UserID, "")
 	if err != nil {
-		return nil, err
+		return nil, rpc.Internal(s.core.log, "list library", err)
+	}
+	out := make([]LibraryEntry, len(entries))
+	for i, e := range entries {
+		out[i] = entryFrom(e, nil)
+	}
+	return out, nil
+}
+
+// AddToLibrary adds a manga to the caller's reading list.
+func (s *LibraryService) AddToLibrary(ctx context.Context, req AddToLibraryRequest) (LibraryEntry, error) {
+	c, err := rpc.CurrentUser(ctx)
+	if err != nil {
+		return LibraryEntry{}, err
+	}
+	if req.MangaID == "" {
+		return LibraryEntry{}, rpc.Invalid("manga_id is required")
+	}
+	m, err := s.core.manga(ctx, req.MangaID)
+	if err != nil {
+		return LibraryEntry{}, err
 	}
 
 	st := models.StatusPlanToRead
-	if req.GetStatus() != "" {
-		if st = models.NormalizeLibraryStatus(req.GetStatus()); st == "" {
-			return nil, rpc.Invalid("unknown status %q", req.GetStatus())
+	if req.Status != "" {
+		if st = models.NormalizeLibraryStatus(req.Status); st == "" {
+			return LibraryEntry{}, rpc.Invalid("unknown status %q", req.Status)
 		}
 	}
-	chapter := req.GetCurrentChapter()
+	chapter := req.CurrentChapter
 	if st == models.StatusCompleted && chapter == 0 && m.Status == models.MangaCompleted {
 		chapter = int32(m.TotalChapters)
 	}
 	if err := checkChapter(chapter, m); err != nil {
-		return nil, err
+		return LibraryEntry{}, err
 	}
-	if err := checkRating(req.GetRating()); err != nil {
-		return nil, err
+	if err := checkRating(req.Rating); err != nil {
+		return LibraryEntry{}, err
 	}
 
-	err = s.core.library.AddEntry(ctx, c.UserID, store.Entry{MangaID: m.ID, Status: st, CurrentChapter: chapter, Rating: req.GetRating()})
+	err = s.core.library.AddEntry(ctx, c.UserID, store.Entry{MangaID: m.ID, Status: st, CurrentChapter: chapter, Rating: req.Rating})
 	if errors.Is(err, sqlitedb.ErrConflict) {
-		return nil, status.Errorf(codes.AlreadyExists, "%s is already in your library, update it instead", m.Title)
+		return LibraryEntry{}, status.Errorf(codes.AlreadyExists, "%s is already in your library, update it instead", m.Title)
 	}
 	if err != nil {
-		return nil, rpc.Internal(s.core.log, "add entry", err)
+		return LibraryEntry{}, rpc.Internal(s.core.log, "add entry", err)
 	}
-	return s.publishEntry(ctx, c, m, pb.EventType_EVENT_TYPE_LIBRARY_ADDED,
-		utils.Truncate(req.GetSource(), 40), utils.Truncate(req.GetOriginSession(), 40))
+	return s.publishEntry(ctx, c, m, EventLibraryAdded,
+		utils.Truncate(req.Source, 40), utils.Truncate(req.OriginSession, 40))
 }
 
 // UpdateProgress changes chapter, status or rating of a library entry (F03).
 // Only after the database update succeeds is the change published, and the
 // TCP server pushes it to the user's other sessions. Fields that are not set
 // keep their value.
-func (s *LibraryService) UpdateProgress(ctx context.Context, req *pb.UpdateProgressRequest) (*pb.LibraryEntry, error) {
+func (s *LibraryService) UpdateProgress(ctx context.Context, req UpdateProgressRequest) (LibraryEntry, error) {
 	c, err := rpc.CurrentUser(ctx)
 	if err != nil {
-		return nil, err
+		return LibraryEntry{}, err
 	}
-	e, err := s.core.library.Entry(ctx, c.UserID, req.GetMangaId())
+	e, err := s.core.library.Entry(ctx, c.UserID, req.MangaID)
 	if errors.Is(err, sqlitedb.ErrNotFound) {
-		return nil, status.Errorf(codes.NotFound, "manga %q is not in your library, add it first", req.GetMangaId())
+		return LibraryEntry{}, status.Errorf(codes.NotFound, "manga %q is not in your library, add it first", req.MangaID)
 	}
 	if err != nil {
-		return nil, rpc.Internal(s.core.log, "get entry", err)
+		return LibraryEntry{}, rpc.Internal(s.core.log, "get entry", err)
 	}
 	// The chapter limit comes from the catalog; without it the update is
 	// refused rather than checked against stale data.
 	m, err := s.core.manga(ctx, e.MangaID)
 	if err != nil {
-		return nil, err
+		return LibraryEntry{}, err
 	}
 
 	if req.Status != nil {
-		if e.Status = models.NormalizeLibraryStatus(req.GetStatus()); e.Status == "" {
-			return nil, rpc.Invalid("unknown status %q", req.GetStatus())
+		if e.Status = models.NormalizeLibraryStatus(*req.Status); e.Status == "" {
+			return LibraryEntry{}, rpc.Invalid("unknown status %q", *req.Status)
 		}
 		if e.Status == models.StatusCompleted && req.CurrentChapter == nil && m.Status == models.MangaCompleted {
 			e.CurrentChapter = int32(m.TotalChapters)
 		}
 	}
 	if req.CurrentChapter != nil {
-		if err := checkChapter(req.GetCurrentChapter(), m); err != nil {
-			return nil, err
+		if err := checkChapter(*req.CurrentChapter, m); err != nil {
+			return LibraryEntry{}, err
 		}
-		e.CurrentChapter = req.GetCurrentChapter()
+		e.CurrentChapter = *req.CurrentChapter
 		if req.Status == nil {
 			// Starting a planned manga means reading it; reaching the last
 			// chapter of a finished series means completing it.
@@ -145,47 +164,47 @@ func (s *LibraryService) UpdateProgress(ctx context.Context, req *pb.UpdateProgr
 		}
 	}
 	if req.Rating != nil {
-		if err := checkRating(req.GetRating()); err != nil {
-			return nil, err
+		if err := checkRating(*req.Rating); err != nil {
+			return LibraryEntry{}, err
 		}
-		e.Rating = req.GetRating()
+		e.Rating = *req.Rating
 	}
 
 	if err := s.core.library.UpdateEntry(ctx, c.UserID, e); err != nil {
-		return nil, rpc.Internal(s.core.log, "update entry", err)
+		return LibraryEntry{}, rpc.Internal(s.core.log, "update entry", err)
 	}
-	return s.publishEntry(ctx, c, m, pb.EventType_EVENT_TYPE_PROGRESS_UPDATED,
-		utils.Truncate(req.GetSource(), 40), utils.Truncate(req.GetOriginSession(), 40))
+	return s.publishEntry(ctx, c, m, EventProgressUpdated,
+		utils.Truncate(req.Source, 40), utils.Truncate(req.OriginSession, 40))
 }
 
 // RemoveFromLibrary deletes a manga from the caller's reading list.
-func (s *LibraryService) RemoveFromLibrary(ctx context.Context, req *pb.RemoveFromLibraryRequest) (*pb.RemoveFromLibraryResponse, error) {
+func (s *LibraryService) RemoveFromLibrary(ctx context.Context, mangaID string) error {
 	c, err := rpc.CurrentUser(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	err = s.core.library.RemoveEntry(ctx, c.UserID, req.GetMangaId())
+	err = s.core.library.RemoveEntry(ctx, c.UserID, mangaID)
 	if errors.Is(err, sqlitedb.ErrNotFound) {
-		return nil, status.Errorf(codes.NotFound, "manga %q is not in your library", req.GetMangaId())
+		return status.Errorf(codes.NotFound, "manga %q is not in your library", mangaID)
 	}
 	if err != nil {
-		return nil, rpc.Internal(s.core.log, "remove entry", err)
+		return rpc.Internal(s.core.log, "remove entry", err)
 	}
-	return &pb.RemoveFromLibraryResponse{}, nil
+	return nil
 }
 
 // publishEntry reloads the saved entry (with its new version), publishes it
 // as an event and returns it.
-func (s *LibraryService) publishEntry(ctx context.Context, c *auth.Claims, m models.Manga, typ pb.EventType, source, origin string) (*pb.LibraryEntry, error) {
+func (s *LibraryService) publishEntry(ctx context.Context, c *auth.Claims, m models.Manga, typ EventType, source, origin string) (LibraryEntry, error) {
 	e, err := s.core.library.Entry(ctx, c.UserID, m.ID)
 	if err != nil {
-		return nil, rpc.Internal(s.core.log, "reload entry", err)
+		return LibraryEntry{}, rpc.Internal(s.core.log, "reload entry", err)
 	}
-	entry := entryToPB(e, &m)
-	s.core.Events.Publish(&pb.Event{
-		Type:   typ,
-		AtUnix: time.Now().Unix(),
-		Progress: &pb.ProgressUpdated{UserId: c.UserID, Username: c.Username, Entry: entry,
+	entry := entryFrom(e, &m)
+	s.core.Events.Publish(&Event{
+		Type: typ,
+		At:   time.Now().Unix(),
+		Progress: &ProgressEvent{UserID: c.UserID, Username: c.Username, Entry: entry,
 			Source: source, OriginSession: origin},
 	})
 	return entry, nil
@@ -219,16 +238,16 @@ func (c *Core) lookup(ctx context.Context, ids []string) map[string]*models.Mang
 	return out
 }
 
-// entryToPB joins a library row with its manga; m may be nil when the
+// entryFrom joins a library row with its manga; m may be nil when the
 // catalog could not be reached.
-func entryToPB(e store.Entry, m *models.Manga) *pb.LibraryEntry {
-	out := &pb.LibraryEntry{
-		MangaId:        e.MangaID,
+func entryFrom(e store.Entry, m *models.Manga) LibraryEntry {
+	out := LibraryEntry{
+		MangaID:        e.MangaID,
 		MangaTitle:     e.MangaID,
 		Status:         e.Status,
 		CurrentChapter: e.CurrentChapter,
 		Rating:         e.Rating,
-		UpdatedAtUnix:  e.UpdatedAt,
+		UpdatedAt:      e.UpdatedAt,
 		Version:        e.Version,
 	}
 	if m != nil {

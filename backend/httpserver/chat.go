@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"mangahub/backend/core"
 	"mangahub/backend/httpserver/websocket"
 	pb "mangahub/gen/mangahubpb"
 	"mangahub/pkg/models"
@@ -29,17 +30,17 @@ func (s *APIServer) chatHistory(c *gin.Context) {
 // onEvent announces chapter releases in the chat (in the manga's room and
 // in the general room) and sends a release notice to the followers' open
 // notification sockets (F-5).
-func (s *APIServer) onEvent(e *pb.Event) {
-	ch := e.GetChapter()
-	if e.GetType() != pb.EventType_EVENT_TYPE_CHAPTER_RELEASED || ch == nil {
+func (s *APIServer) onEvent(e *core.Event) {
+	ch := e.Chapter
+	if e.Type != core.EventChapterReleased || ch == nil {
 		return
 	}
-	text := fmt.Sprintf("New chapter: %s chapter %d is out!", ch.GetMangaTitle(), ch.GetChapter())
-	s.hub.Announce(ch.GetMangaId(), text)
+	text := fmt.Sprintf("New chapter: %s chapter %d is out!", ch.MangaTitle, ch.Chapter)
+	s.hub.Announce(ch.MangaID, text)
 	s.hub.Announce(models.GeneralRoom, text)
-	s.notifier.Notify(ch.GetUserIds(), models.ReleaseNotice{
-		Type: models.WebNotifyRelease, MangaID: ch.GetMangaId(), MangaTitle: ch.GetMangaTitle(),
-		Chapter: ch.GetChapter(), Timestamp: e.GetAtUnix(),
+	s.notifier.Notify(ch.UserIDs, models.ReleaseNotice{
+		Type: models.WebNotifyRelease, MangaID: ch.MangaID, MangaTitle: ch.MangaTitle,
+		Chapter: ch.Chapter, Timestamp: e.At,
 	})
 }
 

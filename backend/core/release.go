@@ -38,14 +38,14 @@ func (c *Core) ReleaseChapter(ctx context.Context, mangaID, by string) (*pb.Mang
 	}
 	c.log.Info("chapter released", "manga_id", m.ID, "chapter", updated.GetTotalChapters(),
 		"followers", len(followers), "by", by)
-	c.Events.Publish(&pb.Event{
-		Type:   pb.EventType_EVENT_TYPE_CHAPTER_RELEASED,
-		AtUnix: time.Now().Unix(),
-		Chapter: &pb.ChapterReleased{
-			MangaId:    updated.GetId(),
+	c.Events.Publish(&Event{
+		Type: EventChapterReleased,
+		At:   time.Now().Unix(),
+		Chapter: &ChapterEvent{
+			MangaID:    updated.GetId(),
 			MangaTitle: updated.GetTitle(),
 			Chapter:    updated.GetTotalChapters(),
-			UserIds:    followers,
+			UserIDs:    followers,
 		},
 	})
 	return updated, nil

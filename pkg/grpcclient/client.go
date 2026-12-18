@@ -39,9 +39,16 @@ func Dial(addr string) (*Client, error) {
 
 func (c *Client) Close() error { return c.conn.Close() }
 
-// WithToken attaches a JWT to the outgoing call.
+// WithToken sets the JWT of the outgoing call. It replaces any authorization
+// already in ctx instead of adding a second one: the server reads the first
+// value, so an appended token would be ignored.
 func WithToken(ctx context.Context, token string) context.Context {
-	return metadata.AppendToOutgoingContext(ctx, "authorization", "Bearer "+token)
+	md, _ := metadata.FromOutgoingContext(ctx) // a copy, safe to change
+	if md == nil {
+		md = metadata.MD{}
+	}
+	md.Set("authorization", "Bearer "+token)
+	return metadata.NewOutgoingContext(ctx, md)
 }
 
 // Ping asks the catalog's health service whether it is serving.

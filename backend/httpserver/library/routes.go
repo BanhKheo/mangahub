@@ -4,13 +4,11 @@ import (
 	"log/slog"
 
 	"github.com/gin-gonic/gin"
-
-	pb "mangahub/gen/mangahubpb"
 )
 
 // RegisterAPI adds the specification's library routes under /api/library;
 // routes must already require a token.
-func RegisterAPI(routes gin.IRoutes, library pb.LibraryServiceClient, log *slog.Logger) {
+func RegisterAPI(routes gin.IRoutes, library Service, log *slog.Logger) {
 	h := handler{library: library, log: log}
 	routes.GET("", h.getLibrary)
 	routes.POST("", h.addToLibrary)
@@ -19,7 +17,7 @@ func RegisterAPI(routes gin.IRoutes, library pb.LibraryServiceClient, log *slog.
 }
 
 // Register adds the older /users/... routes the web UI and the CLI call.
-func Register(routes gin.IRoutes, library pb.LibraryServiceClient, log *slog.Logger) {
+func Register(routes gin.IRoutes, library Service, log *slog.Logger) {
 	h := handler{library: library, log: log}
 	routes.GET("/library", h.getLibrary)
 	routes.POST("/library", h.addToLibrary)

@@ -6,14 +6,13 @@ import (
 	"mangahub/backend/auth"
 )
 
-const (
-	claimsKey = "claims"
-	tokenKey  = "token"
-)
+const claimsKey = "claims"
 
-func SetIdentity(c *gin.Context, claims *auth.Claims, token string) {
+// SetIdentity records the claims of the token the middleware verified. The
+// raw token is not kept: the services below trust these claims, so the
+// token is verified once per request.
+func SetIdentity(c *gin.Context, claims *auth.Claims) {
 	c.Set(claimsKey, claims)
-	c.Set(tokenKey, token)
 }
 
 func Claims(c *gin.Context) (*auth.Claims, bool) {

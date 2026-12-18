@@ -4,8 +4,6 @@ import (
 	"context"
 	"log/slog"
 	"sync"
-
-	pb "mangahub/gen/mangahubpb"
 )
 
 const (
@@ -22,20 +20,20 @@ const (
 type Broker struct {
 	mu      sync.Mutex
 	seq     int64
-	backlog []*pb.Event
-	subs    map[chan *pb.Event]struct{}
+	backlog []*Event
+	subs    map[chan *Event]struct{}
 	closed  bool
 	log     *slog.Logger
 }
 
 func NewBroker(log *slog.Logger) *Broker {
-	return &Broker{subs: map[chan *pb.Event]struct{}{}, log: log}
+	return &Broker{subs: map[chan *Event]struct{}{}, log: log}
 }
 
 // Publish numbers e and hands it to every subscriber without blocking. A
 // subscriber whose buffer is full is disconnected; it can resubscribe with
 // its last seq and replay what it missed.
-func (b *Broker) Publish(e *pb.Event) {
+func (b *Broker) Publish(e *Event) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
@@ -61,10 +59,10 @@ func (b *Broker) Publish(e *pb.Event) {
 // Subscribe returns the buffered events after afterSeq and a channel for new
 // ones. The channel is closed when the broker closes or the subscriber falls
 // behind; cancel unsubscribes.
-func (b *Broker) Subscribe(afterSeq int64) (backlog []*pb.Event, events <-chan *pb.Event, cancel func()) {
+func (b *Broker) Subscribe(afterSeq int64) (backlog []*Event, events <-chan *Event, cancel func()) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	ch := make(chan *pb.Event, subscriberBuffer)
+	ch := make(chan *Event, subscriberBuffer)
 	if b.closed {
 		close(ch)
 		return nil, ch, func() {}
@@ -109,7 +107,7 @@ func (b *Broker) Subscribers() int {
 // Follow calls handle for every event until ctx is cancelled or the broker
 // closes. A subscriber that fell behind is cut off by Publish; Follow then
 // subscribes again and replays what it missed from the backlog.
-func (b *Broker) Follow(ctx context.Context, name string, handle func(*pb.Event)) {
+func (b *Broker) Follow(ctx context.Context, name string, handle func(*Event)) {
 	var last int64
 	for ctx.Err() == nil {
 		backlog, events, cancel := b.Subscribe(last)

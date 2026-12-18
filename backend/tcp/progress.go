@@ -9,8 +9,8 @@ import (
 
 	"google.golang.org/grpc/status"
 
-	pb "mangahub/gen/mangahubpb"
-	"mangahub/pkg/grpcclient"
+	"mangahub/backend/auth"
+	"mangahub/backend/core"
 	"mangahub/pkg/models"
 )
 
@@ -46,12 +46,12 @@ func (s *ProgressSyncServer) updateProgress(ctx context.Context, c *client, req 
 		c.enqueue(mustJSON(models.Reply{Type: models.SyncError, Message: "progress needs manga_id and chapter"}))
 		return
 	}
-	update := &pb.UpdateProgressRequest{MangaId: req.MangaID, CurrentChapter: req.Chapter,
+	update := core.UpdateProgressRequest{MangaID: req.MangaID, CurrentChapter: req.Chapter,
 		Source: "tcp:" + c.device, OriginSession: c.sessionID}
 	if req.Status != "" {
 		update.Status = &req.Status
 	}
-	callCtx, cancel := context.WithTimeout(grpcclient.WithToken(ctx, c.token), 5*time.Second)
+	callCtx, cancel := context.WithTimeout(auth.WithClaims(ctx, c.claims), 5*time.Second)
 	defer cancel()
 	e, err := s.library.UpdateProgress(callCtx, update)
 	if err != nil {
@@ -61,32 +61,32 @@ func (s *ProgressSyncServer) updateProgress(ctx context.Context, c *client, req 
 	}
 	c.enqueue(mustJSON(models.ProgressUpdate{
 		Type: models.SyncProgressSaved, UserID: c.userID, Username: c.username,
-		MangaID: e.GetMangaId(), MangaTitle: e.GetMangaTitle(), Chapter: e.GetCurrentChapter(),
-		TotalChapters: e.GetTotalChapters(), Status: e.GetStatus(), Version: e.GetVersion(),
+		MangaID: e.MangaID, MangaTitle: e.MangaTitle, Chapter: e.CurrentChapter,
+		TotalChapters: e.TotalChapters, Status: e.Status, Version: e.Version,
 		Source: update.Source, Timestamp: time.Now().Unix(),
 	}))
 }
 
 // onEvent turns library events into progress updates for Broadcast.
-func (s *ProgressSyncServer) onEvent(ctx context.Context) func(*pb.Event) {
-	return func(e *pb.Event) {
-		p := e.GetProgress()
-		if p == nil || p.GetEntry() == nil {
+func (s *ProgressSyncServer) onEvent(ctx context.Context) func(*core.Event) {
+	return func(e *core.Event) {
+		p := e.Progress
+		if p == nil {
 			return
 		}
 		update := models.ProgressUpdate{
 			Type:          models.SyncProgressUpdated,
-			UserID:        p.GetUserId(),
-			Username:      p.GetUsername(),
-			MangaID:       p.GetEntry().GetMangaId(),
-			MangaTitle:    p.GetEntry().GetMangaTitle(),
-			Chapter:       p.GetEntry().GetCurrentChapter(),
-			TotalChapters: p.GetEntry().GetTotalChapters(),
-			Status:        p.GetEntry().GetStatus(),
-			Version:       p.GetEntry().GetVersion(),
-			Source:        p.GetSource(),
-			Timestamp:     e.GetAtUnix(),
-			OriginSession: p.GetOriginSession(),
+			UserID:        p.UserID,
+			Username:      p.Username,
+			MangaID:       p.Entry.MangaID,
+			MangaTitle:    p.Entry.MangaTitle,
+			Chapter:       p.Entry.CurrentChapter,
+			TotalChapters: p.Entry.TotalChapters,
+			Status:        p.Entry.Status,
+			Version:       p.Entry.Version,
+			Source:        p.Source,
+			Timestamp:     e.At,
+			OriginSession: p.OriginSession,
 		}
 		select {
 		case s.Broadcast <- update:

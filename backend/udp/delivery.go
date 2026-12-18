@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	pb "mangahub/gen/mangahubpb"
+	"mangahub/backend/core"
 	"mangahub/pkg/models"
 )
 
@@ -21,23 +21,23 @@ type delivery struct {
 
 // onEvent notifies the followers of a released chapter, plus everyone who
 // registered for all releases.
-func (s *NotificationServer) onEvent(e *pb.Event) {
-	ch := e.GetChapter()
-	if e.GetType() != pb.EventType_EVENT_TYPE_CHAPTER_RELEASED || ch == nil {
+func (s *NotificationServer) onEvent(e *core.Event) {
+	ch := e.Chapter
+	if e.Type != core.EventChapterReleased || ch == nil {
 		return
 	}
 	n := models.Notification{
 		Type:       models.NotifyChapterRelease,
-		MangaID:    ch.GetMangaId(),
-		MangaTitle: ch.GetMangaTitle(),
-		Chapter:    ch.GetChapter(),
-		Message:    fmt.Sprintf("%s chapter %d is out!", ch.GetMangaTitle(), ch.GetChapter()),
-		Timestamp:  e.GetAtUnix(),
+		MangaID:    ch.MangaID,
+		MangaTitle: ch.MangaTitle,
+		Chapter:    ch.Chapter,
+		Message:    fmt.Sprintf("%s chapter %d is out!", ch.MangaTitle, ch.Chapter),
+		Timestamp:  e.At,
 	}
 	s.mu.Lock()
 	sent := 0
 	for _, c := range s.clients {
-		if c.all || slices.Contains(ch.GetUserIds(), c.userID) {
+		if c.all || slices.Contains(ch.UserIDs, c.userID) {
 			s.notifyLocked(c, n)
 			sent++
 		}

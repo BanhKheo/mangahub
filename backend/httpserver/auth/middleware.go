@@ -24,14 +24,14 @@ func (m Middleware) Require(c *gin.Context) {
 		httpx.Abort(c, http.StatusUnauthorized, "invalid or expired token, please log in again")
 		return
 	}
-	httpx.SetIdentity(c, claims, token)
+	httpx.SetIdentity(c, claims)
 }
 
 // Optional records the user when a valid token is sent and ignores it otherwise.
 func (m Middleware) Optional(c *gin.Context) {
 	if token := bearer(c); token != "" {
 		if claims, err := m.Tokens.Verify(token); err == nil && claims.UserID > 0 {
-			httpx.SetIdentity(c, claims, token)
+			httpx.SetIdentity(c, claims)
 		}
 	}
 }

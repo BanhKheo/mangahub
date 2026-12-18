@@ -9,19 +9,21 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/golang-jwt/jwt/v5"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"google.golang.org/protobuf/proto"
 
 	"mangahub/backend/auth"
 	"mangahub/backend/catalog"
-	pb "mangahub/gen/mangahubpb"
 	"mangahub/pkg/grpcclient"
 	"mangahub/pkg/models"
 )
+
+func i32(v int32) *int32 { return &v }
 
 var testManga = []models.Manga{
 	{ID: "one-piece", Title: "One Piece", Author: "Oda Eiichiro", Genres: []string{"Action", "Shounen"}, Status: "ongoing", TotalChapters: 1100},
@@ -81,13 +83,19 @@ func newEnv(t *testing.T) *env {
 	return &env{core: c, tokens: tokens, stopCatalog: stop}
 }
 
-func (e *env) register(t *testing.T, name string) (context.Context, *pb.AuthResponse) {
+// register creates a user and returns a context carrying their verified
+// claims, as the HTTP middleware or the TCP auth step would build it.
+func (e *env) register(t *testing.T, name string) (context.Context, Session) {
 	t.Helper()
-	resp, err := e.core.Auth.Register(context.Background(), &pb.RegisterRequest{Username: name, Password: "secret123", Email: name + "@example.com"})
+	s, err := e.core.Auth.Register(context.Background(), name, name+"@example.com", "secret123")
 	if err != nil {
 		t.Fatalf("register %s: %v", name, err)
 	}
-	return grpcclient.WithToken(context.Background(), resp.Token), resp
+	claims, err := e.tokens.Verify(s.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return auth.WithClaims(context.Background(), claims), s
 }
 
 func wantCode(t *testing.T, err error, code codes.Code) {
@@ -101,32 +109,36 @@ func TestRegisterAndLogin(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	_, reg := e.register(t, "alice")
-	if reg.User.Username != "alice" || reg.User.Role != auth.RoleUser || reg.User.Id == 0 || reg.User.CreatedAtUnix == 0 {
+	if reg.User.Username != "alice" || reg.User.Role != auth.RoleUser || reg.User.ID == 0 || reg.User.CreatedAt == 0 {
 		t.Fatalf("unexpected user %+v", reg.User)
 	}
 
-	_, err := e.core.Auth.Register(ctx, &pb.RegisterRequest{Username: "ALICE", Password: "secret123"})
+	_, err := e.core.Auth.Register(ctx, "ALICE", "", "secret123")
 	wantCode(t, err, codes.AlreadyExists)
-	_, err = e.core.Auth.Register(ctx, &pb.RegisterRequest{Username: "bob", Password: "weak"})
+	_, err = e.core.Auth.Register(ctx, "bob", "", "weak")
 	wantCode(t, err, codes.InvalidArgument)
-	_, err = e.core.Auth.Register(ctx, &pb.RegisterRequest{Username: "bob", Password: "secret123", Email: "not-an-email"})
+	_, err = e.core.Auth.Register(ctx, "bob", "not-an-email", "secret123")
 	wantCode(t, err, codes.InvalidArgument)
 
-	login, err := e.core.Auth.Login(ctx, &pb.LoginRequest{Username: "alice", Password: "secret123"})
+	login, err := e.core.Auth.Login(ctx, "alice", "secret123")
 	if err != nil {
 		t.Fatal(err)
 	}
 	claims, err := e.tokens.Verify(login.Token)
-	if err != nil || claims.UserID != reg.User.Id {
+	if err != nil || claims.UserID != reg.User.ID {
 		t.Fatalf("bad token: %v %+v", err, claims)
 	}
-	if _, err := e.core.Auth.Login(ctx, &pb.LoginRequest{Username: "alice@example.com", Password: "secret123"}); err != nil {
+	// The reported expiry is the token's own exp claim.
+	if login.ExpiresAt != claims.ExpiresAt.Unix() {
+		t.Fatalf("expires_at %d, token exp %d", login.ExpiresAt, claims.ExpiresAt.Unix())
+	}
+	if _, err := e.core.Auth.Login(ctx, "alice@example.com", "secret123"); err != nil {
 		t.Errorf("login by email: %v", err)
 	}
 	// A wrong password and an unknown user get the same answer.
-	_, err = e.core.Auth.Login(ctx, &pb.LoginRequest{Username: "alice", Password: "wrong-pass1"})
+	_, err = e.core.Auth.Login(ctx, "alice", "wrong-pass1")
 	wantCode(t, err, codes.Unauthenticated)
-	_, err = e.core.Auth.Login(ctx, &pb.LoginRequest{Username: "nobody", Password: "secret123"})
+	_, err = e.core.Auth.Login(ctx, "nobody", "secret123")
 	wantCode(t, err, codes.Unauthenticated)
 
 	// The password is stored as a bcrypt hash, never as given.
@@ -140,15 +152,15 @@ func TestRegisterAndLogin(t *testing.T) {
 func TestRefreshIssuesNewToken(t *testing.T) {
 	e := newEnv(t)
 	ctx, reg := e.register(t, "dave")
-	resp, err := e.core.Auth.Refresh(ctx, &pb.RefreshRequest{})
+	resp, err := e.core.Auth.Refresh(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims, err := e.tokens.Verify(resp.GetToken())
-	if err != nil || claims.UserID != reg.GetUser().GetId() || resp.GetUser().GetUsername() != "dave" {
-		t.Fatalf("refresh gave %+v, %v", resp.GetUser(), err)
+	claims, err := e.tokens.Verify(resp.Token)
+	if err != nil || claims.UserID != reg.User.ID || resp.User.Username != "dave" {
+		t.Fatalf("refresh gave %+v, %v", resp.User, err)
 	}
-	_, err = e.core.Auth.Refresh(context.Background(), &pb.RefreshRequest{})
+	_, err = e.core.Auth.Refresh(context.Background())
 	wantCode(t, err, codes.Unauthenticated)
 }
 
@@ -157,66 +169,67 @@ func TestLibraryFlowAndVersion(t *testing.T) {
 	lib := e.core.Library
 	ctx, _ := e.register(t, "alice")
 
-	_, err := lib.GetLibrary(context.Background(), &pb.GetLibraryRequest{})
+	_, err := lib.GetLibrary(context.Background(), "")
 	wantCode(t, err, codes.Unauthenticated)
-	_, err = lib.GetLibrary(grpcclient.WithToken(context.Background(), "garbage"), &pb.GetLibraryRequest{})
+	// A raw token in gRPC metadata is not an identity here: only claims the
+	// edge verified and put into ctx count.
+	_, err = lib.GetLibrary(grpcclient.WithToken(context.Background(), "garbage"), "")
 	wantCode(t, err, codes.Unauthenticated)
 
-	entry, err := lib.AddToLibrary(ctx, &pb.AddToLibraryRequest{MangaId: "one-piece"})
+	entry, err := lib.AddToLibrary(ctx, AddToLibraryRequest{MangaID: "one-piece"})
 	if err != nil || entry.Status != models.StatusPlanToRead || entry.MangaTitle != "One Piece" || entry.TotalChapters != 1100 || entry.Version != 1 {
 		t.Fatalf("add: %v %v", err, entry)
 	}
-	_, err = lib.AddToLibrary(ctx, &pb.AddToLibraryRequest{MangaId: "one-piece"})
+	_, err = lib.AddToLibrary(ctx, AddToLibraryRequest{MangaID: "one-piece"})
 	wantCode(t, err, codes.AlreadyExists)
-	_, err = lib.AddToLibrary(ctx, &pb.AddToLibraryRequest{MangaId: "nope"})
+	_, err = lib.AddToLibrary(ctx, AddToLibraryRequest{MangaID: "nope"})
 	wantCode(t, err, codes.NotFound)
-	_, err = lib.AddToLibrary(ctx, &pb.AddToLibraryRequest{MangaId: "death-note", Status: "bogus"})
+	_, err = lib.AddToLibrary(ctx, AddToLibraryRequest{MangaID: "death-note", Status: "bogus"})
 	wantCode(t, err, codes.InvalidArgument)
 
-	dn, err := lib.AddToLibrary(ctx, &pb.AddToLibraryRequest{MangaId: "death-note", Status: "completed", Rating: 9})
+	dn, err := lib.AddToLibrary(ctx, AddToLibraryRequest{MangaID: "death-note", Status: "completed", Rating: 9})
 	if err != nil || dn.CurrentChapter != 108 || dn.Rating != 9 {
 		t.Fatalf("add completed: %v %v", err, dn)
 	}
 
-	up, err := lib.UpdateProgress(ctx, &pb.UpdateProgressRequest{MangaId: "one-piece", CurrentChapter: proto.Int32(1095)})
+	up, err := lib.UpdateProgress(ctx, UpdateProgressRequest{MangaID: "one-piece", CurrentChapter: i32(1095)})
 	if err != nil || up.CurrentChapter != 1095 || up.Status != models.StatusReading || up.Version != 2 {
 		t.Fatalf("update: %v %v", err, up)
 	}
 	// 0 <= chapter <= total_chapters
-	_, err = lib.UpdateProgress(ctx, &pb.UpdateProgressRequest{MangaId: "one-piece", CurrentChapter: proto.Int32(1101)})
+	_, err = lib.UpdateProgress(ctx, UpdateProgressRequest{MangaID: "one-piece", CurrentChapter: i32(1101)})
 	wantCode(t, err, codes.InvalidArgument)
-	_, err = lib.UpdateProgress(ctx, &pb.UpdateProgressRequest{MangaId: "one-piece", CurrentChapter: proto.Int32(-1)})
+	_, err = lib.UpdateProgress(ctx, UpdateProgressRequest{MangaID: "one-piece", CurrentChapter: i32(-1)})
 	wantCode(t, err, codes.InvalidArgument)
-	if _, err := lib.UpdateProgress(ctx, &pb.UpdateProgressRequest{MangaId: "one-piece", CurrentChapter: proto.Int32(1100)}); err != nil {
+	if _, err := lib.UpdateProgress(ctx, UpdateProgressRequest{MangaID: "one-piece", CurrentChapter: i32(1100)}); err != nil {
 		t.Fatalf("the last chapter is allowed: %v", err)
 	}
-	_, err = lib.UpdateProgress(ctx, &pb.UpdateProgressRequest{MangaId: "fruits-basket", CurrentChapter: proto.Int32(1)})
+	_, err = lib.UpdateProgress(ctx, UpdateProgressRequest{MangaID: "fruits-basket", CurrentChapter: i32(1)})
 	wantCode(t, err, codes.NotFound)
 
-	rated, err := lib.UpdateProgress(ctx, &pb.UpdateProgressRequest{MangaId: "one-piece", Rating: proto.Int32(10)})
+	rated, err := lib.UpdateProgress(ctx, UpdateProgressRequest{MangaID: "one-piece", Rating: i32(10)})
 	if err != nil || rated.CurrentChapter != 1100 || rated.Rating != 10 || rated.Version != 4 {
 		t.Fatalf("rating: %v %v (rejected updates must not bump the version)", err, rated)
 	}
 
-	all, err := lib.GetLibrary(ctx, &pb.GetLibraryRequest{})
-	if err != nil || len(all.Items) != 2 {
+	all, err := lib.GetLibrary(ctx, "")
+	if err != nil || len(all) != 2 {
 		t.Fatalf("library: %v %v", err, all)
 	}
 
 	// Another user's library is separate.
 	bobCtx, _ := e.register(t, "bob")
-	bobLib, _ := lib.GetLibrary(bobCtx, &pb.GetLibraryRequest{})
-	if len(bobLib.Items) != 0 {
+	bobLib, _ := lib.GetLibrary(bobCtx, "")
+	if len(bobLib) != 0 {
 		t.Errorf("bob sees alice's entries: %v", bobLib)
 	}
-	_, err = lib.UpdateProgress(bobCtx, &pb.UpdateProgressRequest{MangaId: "one-piece", CurrentChapter: proto.Int32(1)})
+	_, err = lib.UpdateProgress(bobCtx, UpdateProgressRequest{MangaID: "one-piece", CurrentChapter: i32(1)})
 	wantCode(t, err, codes.NotFound)
 
-	if _, err := lib.RemoveFromLibrary(ctx, &pb.RemoveFromLibraryRequest{MangaId: "death-note"}); err != nil {
+	if err := lib.RemoveFromLibrary(ctx, "death-note"); err != nil {
 		t.Fatal(err)
 	}
-	_, err = lib.RemoveFromLibrary(ctx, &pb.RemoveFromLibraryRequest{MangaId: "death-note"})
-	wantCode(t, err, codes.NotFound)
+	wantCode(t, lib.RemoveFromLibrary(ctx, "death-note"), codes.NotFound)
 }
 
 // The event of an update carries the TCP session that made it, so the TCP
@@ -224,21 +237,21 @@ func TestLibraryFlowAndVersion(t *testing.T) {
 func TestUpdatePublishesEventWithOrigin(t *testing.T) {
 	e := newEnv(t)
 	ctx, alice := e.register(t, "alice")
-	if _, err := e.core.Library.AddToLibrary(ctx, &pb.AddToLibraryRequest{MangaId: "one-piece"}); err != nil {
+	if _, err := e.core.Library.AddToLibrary(ctx, AddToLibraryRequest{MangaID: "one-piece"}); err != nil {
 		t.Fatal(err)
 	}
 	_, events, cancel := e.core.Events.Subscribe(0)
 	defer cancel()
-	if _, err := e.core.Library.UpdateProgress(ctx, &pb.UpdateProgressRequest{
-		MangaId: "one-piece", CurrentChapter: proto.Int32(7), Source: "http:tui", OriginSession: "sess_a",
+	if _, err := e.core.Library.UpdateProgress(ctx, UpdateProgressRequest{
+		MangaID: "one-piece", CurrentChapter: i32(7), Source: "http:tui", OriginSession: "sess_a",
 	}); err != nil {
 		t.Fatal(err)
 	}
 	select {
 	case ev := <-events:
-		p := ev.GetProgress()
-		if ev.Type != pb.EventType_EVENT_TYPE_PROGRESS_UPDATED || p.GetUserId() != alice.User.Id ||
-			p.GetOriginSession() != "sess_a" || p.GetEntry().GetCurrentChapter() != 7 || p.GetEntry().GetVersion() != 2 {
+		p := ev.Progress
+		if ev.Type != EventProgressUpdated || p == nil || p.UserID != alice.User.ID ||
+			p.OriginSession != "sess_a" || p.Entry.CurrentChapter != 7 || p.Entry.Version != 2 {
 			t.Fatalf("unexpected event %v", ev)
 		}
 	case <-time.After(time.Second):
@@ -249,7 +262,7 @@ func TestUpdatePublishesEventWithOrigin(t *testing.T) {
 func TestReleaseChapterUpdatesCatalogAndPublishes(t *testing.T) {
 	e := newEnv(t)
 	aliceCtx, alice := e.register(t, "alice")
-	if _, err := e.core.Library.AddToLibrary(aliceCtx, &pb.AddToLibraryRequest{MangaId: "one-piece", Status: "reading"}); err != nil {
+	if _, err := e.core.Library.AddToLibrary(aliceCtx, AddToLibraryRequest{MangaID: "one-piece", Status: "reading"}); err != nil {
 		t.Fatal(err)
 	}
 	_, events, cancel := e.core.Events.Subscribe(0)
@@ -261,15 +274,15 @@ func TestReleaseChapterUpdatesCatalogAndPublishes(t *testing.T) {
 	}
 	select {
 	case ev := <-events:
-		c := ev.GetChapter()
-		if ev.Type != pb.EventType_EVENT_TYPE_CHAPTER_RELEASED || c.Chapter != 1101 || len(c.UserIds) != 1 || c.UserIds[0] != alice.User.Id {
+		c := ev.Chapter
+		if ev.Type != EventChapterReleased || c == nil || c.Chapter != 1101 || len(c.UserIDs) != 1 || c.UserIDs[0] != alice.User.ID {
 			t.Fatalf("unexpected event %v", ev)
 		}
 	case <-time.After(time.Second):
 		t.Fatal("no event")
 	}
 	// The new chapter is allowed at once: the limit is read from the catalog.
-	if _, err := e.core.Library.UpdateProgress(aliceCtx, &pb.UpdateProgressRequest{MangaId: "one-piece", CurrentChapter: proto.Int32(1101)}); err != nil {
+	if _, err := e.core.Library.UpdateProgress(aliceCtx, UpdateProgressRequest{MangaID: "one-piece", CurrentChapter: i32(1101)}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -284,13 +297,13 @@ func TestReleaseChapterUpdatesCatalogAndPublishes(t *testing.T) {
 func TestCatalogDown(t *testing.T) {
 	e := newEnv(t)
 	ctx, _ := e.register(t, "alice")
-	if _, err := e.core.Library.AddToLibrary(ctx, &pb.AddToLibraryRequest{MangaId: "one-piece"}); err != nil {
+	if _, err := e.core.Library.AddToLibrary(ctx, AddToLibraryRequest{MangaID: "one-piece"}); err != nil {
 		t.Fatal(err)
 	}
 	e.stopCatalog()
 
 	start := time.Now()
-	_, err := e.core.Library.UpdateProgress(ctx, &pb.UpdateProgressRequest{MangaId: "one-piece", CurrentChapter: proto.Int32(5)})
+	_, err := e.core.Library.UpdateProgress(ctx, UpdateProgressRequest{MangaID: "one-piece", CurrentChapter: i32(5)})
 	wantCode(t, err, codes.Unavailable)
 	_, err = e.core.ReleaseChapter(context.Background(), "one-piece", "admin")
 	wantCode(t, err, codes.Unavailable)
@@ -298,13 +311,22 @@ func TestCatalogDown(t *testing.T) {
 		t.Fatalf("calls took %v; the 1s deadline should bound them", took)
 	}
 
-	lib, err := e.core.Library.GetLibrary(ctx, &pb.GetLibraryRequest{})
-	if err != nil || len(lib.Items) != 1 || lib.Items[0].MangaTitle != "one-piece" || lib.Items[0].TotalChapters != 0 {
+	lib, err := e.core.Library.GetLibrary(ctx, "")
+	if err != nil || len(lib) != 1 || lib[0].MangaTitle != "one-piece" || lib[0].TotalChapters != 0 {
 		t.Fatalf("library without catalog: %v %v", err, lib)
 	}
 	// The rejected update did not change anything.
-	if lib.Items[0].CurrentChapter != 0 || lib.Items[0].Version != 1 {
-		t.Fatalf("entry changed: %v", lib.Items[0])
+	if lib[0].CurrentChapter != 0 || lib[0].Version != 1 {
+		t.Fatalf("entry changed: %v", lib[0])
+	}
+	// Entries never asks the catalog, so it answers at once.
+	start = time.Now()
+	rows, err := e.core.Library.Entries(ctx)
+	if err != nil || len(rows) != 1 || rows[0].MangaID != "one-piece" || rows[0].Version != 1 {
+		t.Fatalf("entries without catalog: %v %v", err, rows)
+	}
+	if took := time.Since(start); took > 200*time.Millisecond {
+		t.Fatalf("Entries took %v: it must not wait for the catalog", took)
 	}
 }
 
@@ -312,16 +334,16 @@ func TestReadingHistory(t *testing.T) {
 	e := newEnv(t)
 	ctx, _ := e.register(t, "erin")
 	record := func(manga, chapter string) error {
-		_, err := e.core.Library.RecordHistory(ctx, &pb.RecordHistoryRequest{MangaId: manga, ChapterId: chapter, Chapter: "1"})
+		_, err := e.core.Library.RecordHistory(ctx, manga, chapter, "1")
 		return err
 	}
-	list := func() []*pb.HistoryEntry {
+	list := func() []HistoryEntry {
 		t.Helper()
-		resp, err := e.core.Library.GetHistory(ctx, &pb.GetHistoryRequest{})
+		items, err := e.core.Library.GetHistory(ctx, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return resp.GetItems()
+		return items
 	}
 	for _, ch := range []string{"a", "b", "c", "a"} {
 		if err := record("one-piece", ch); err != nil {
@@ -330,12 +352,12 @@ func TestReadingHistory(t *testing.T) {
 	}
 	var got []string
 	for _, h := range list() {
-		got = append(got, h.GetChapterId())
+		got = append(got, h.ChapterID)
 	}
 	if fmt.Sprint(got) != "[a c b]" {
 		t.Fatalf("history %v, want [a c b]", got)
 	}
-	if list()[0].GetMangaTitle() != "One Piece" {
+	if list()[0].MangaTitle != "One Piece" {
 		t.Fatalf("title not filled from the catalog: %v", list()[0])
 	}
 	wantCode(t, record("nope", "x"), codes.NotFound)
@@ -346,10 +368,10 @@ func TestReadingHistory(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if h := list(); len(h) != 50 || h[0].GetChapterId() != "ch-54" {
-		t.Fatalf("kept %d, newest %q; want 50, ch-54", len(h), h[0].GetChapterId())
+	if h := list(); len(h) != 50 || h[0].ChapterID != "ch-54" {
+		t.Fatalf("kept %d, newest %q; want 50, ch-54", len(h), h[0].ChapterID)
 	}
-	if _, err := e.core.Library.ClearHistory(ctx, &pb.ClearHistoryRequest{}); err != nil {
+	if err := e.core.Library.ClearHistory(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if h := list(); len(h) != 0 {
@@ -364,7 +386,7 @@ func TestBrokerFollowReplaysAfterFallingBehind(t *testing.T) {
 	defer cancel()
 	got := make(chan int64, 1000)
 	block := make(chan struct{})
-	go b.Follow(ctx, "test", func(e *pb.Event) {
+	go b.Follow(ctx, "test", func(e *Event) {
 		<-block // the first event stalls the subscriber so it falls behind
 		got <- e.Seq
 	})
@@ -372,7 +394,7 @@ func TestBrokerFollowReplaysAfterFallingBehind(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 	for range subscriberBuffer + 10 {
-		b.Publish(&pb.Event{})
+		b.Publish(&Event{})
 	}
 	close(block)
 	var last int64
@@ -387,5 +409,19 @@ func TestBrokerFollowReplaysAfterFallingBehind(t *testing.T) {
 		case <-deadline:
 			t.Fatalf("stopped at seq %d", last)
 		}
+	}
+}
+
+// A TCP session keeps the claims it authenticated with; once the token's
+// expiry passes, per-user calls are refused instead of trusting them forever.
+func TestExpiredClaimsAreRefused(t *testing.T) {
+	e := newEnv(t)
+	_, s := e.register(t, "frank")
+	expired := &auth.Claims{UserID: s.User.ID, Username: "frank", Role: auth.RoleUser,
+		RegisteredClaims: jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(-time.Second))}}
+	_, err := e.core.Library.GetLibrary(auth.WithClaims(context.Background(), expired), "")
+	wantCode(t, err, codes.Unauthenticated)
+	if !strings.Contains(status.Convert(err).Message(), "expired") {
+		t.Fatalf("message %q should say the session expired", status.Convert(err).Message())
 	}
 }

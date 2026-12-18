@@ -1,18 +1,32 @@
 package library
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
+	"mangahub/backend/core"
 	"mangahub/backend/httpserver/internal/httpx"
-	pb "mangahub/gen/mangahubpb"
 )
 
+// Service is the library and history service the handlers call.
+// *core.LibraryService implements it in-process and reads the caller from
+// ctx (auth.WithClaims), which httpx.RPCContext sets.
+type Service interface {
+	GetLibrary(ctx context.Context, status string) ([]core.LibraryEntry, error)
+	AddToLibrary(ctx context.Context, req core.AddToLibraryRequest) (core.LibraryEntry, error)
+	UpdateProgress(ctx context.Context, req core.UpdateProgressRequest) (core.LibraryEntry, error)
+	RemoveFromLibrary(ctx context.Context, mangaID string) error
+	GetHistory(ctx context.Context, limit int) ([]core.HistoryEntry, error)
+	RecordHistory(ctx context.Context, mangaID, chapterID, chapter string) (core.HistoryEntry, error)
+	ClearHistory(ctx context.Context) error
+}
+
 type handler struct {
-	library pb.LibraryServiceClient
+	library Service
 	log     *slog.Logger
 }
 
@@ -20,14 +34,14 @@ type handler struct {
 func (h *handler) getLibrary(c *gin.Context) {
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	resp, err := h.library.GetLibrary(ctx, &pb.GetLibraryRequest{Status: c.Query("status")})
+	entries, err := h.library.GetLibrary(ctx, c.Query("status"))
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
-	items := make([]Entry, 0, len(resp.GetItems()))
-	for _, e := range resp.GetItems() {
-		items = append(items, EntryFromProto(e))
+	items := make([]Entry, len(entries))
+	for i, e := range entries {
+		items[i] = EntryFrom(e)
 	}
 	c.JSON(http.StatusOK, listResponse{Items: items, Total: len(items)})
 }
@@ -41,15 +55,15 @@ func (h *handler) addToLibrary(c *gin.Context) {
 	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	e, err := h.library.AddToLibrary(ctx, &pb.AddToLibraryRequest{
-		MangaId: req.MangaID, Status: req.Status, CurrentChapter: req.CurrentChapter, Rating: req.Rating,
+	e, err := h.library.AddToLibrary(ctx, core.AddToLibraryRequest{
+		MangaID: req.MangaID, Status: req.Status, CurrentChapter: req.CurrentChapter, Rating: req.Rating,
 		Source: "http:" + clientName(c), OriginSession: c.GetHeader(SessionHeader),
 	})
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
-	c.JSON(http.StatusCreated, EntryFromProto(e))
+	c.JSON(http.StatusCreated, EntryFrom(e))
 }
 
 // SessionHeader carries the TCP session id of the client making a change.
@@ -80,22 +94,22 @@ func (h *handler) updateProgress(c *gin.Context) {
 	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	e, err := h.library.UpdateProgress(ctx, &pb.UpdateProgressRequest{
-		MangaId: req.MangaID, CurrentChapter: req.CurrentChapter, Status: req.Status, Rating: req.Rating,
+	e, err := h.library.UpdateProgress(ctx, core.UpdateProgressRequest{
+		MangaID: req.MangaID, CurrentChapter: req.CurrentChapter, Status: req.Status, Rating: req.Rating,
 		Source: "http:" + clientName(c), OriginSession: c.GetHeader(SessionHeader),
 	})
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
-	c.JSON(http.StatusOK, EntryFromProto(e))
+	c.JSON(http.StatusOK, EntryFrom(e))
 }
 
 // DELETE /api/library/:manga_id and DELETE /users/library/:manga_id
 func (h *handler) removeFromLibrary(c *gin.Context) {
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	if _, err := h.library.RemoveFromLibrary(ctx, &pb.RemoveFromLibraryRequest{MangaId: c.Param("manga_id")}); err != nil {
+	if err := h.library.RemoveFromLibrary(ctx, c.Param("manga_id")); err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}

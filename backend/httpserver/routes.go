@@ -28,7 +28,7 @@ func (s *APIServer) routes() {
 	// Specification contract.
 	api := r.Group("/api")
 	api.GET("/health", s.health)
-	auth.Register(api.Group("/auth"), s.core.Auth, s.tokens, access.Require, s.log)
+	auth.Register(api.Group("/auth"), s.core.Auth, access.Require, s.log)
 	manga.Register(api.Group("/manga"), mangaDeps, access.Require, access.Optional, s.log)
 	library.RegisterAPI(api.Group("/library", access.Require), s.core.Library, s.log)
 	manga.RegisterAdmin(api.Group("/admin", access.Require), mangaDeps, s.log)
@@ -36,7 +36,7 @@ func (s *APIServer) routes() {
 
 	// Paths used by the web UI and the CLI.
 	r.GET("/health", s.health)
-	auth.Register(r.Group("/auth"), s.core.Auth, s.tokens, access.Require, s.log)
+	auth.Register(r.Group("/auth"), s.core.Auth, access.Require, s.log)
 	manga.Register(r.Group("/manga"), mangaDeps, access.Require, access.Optional, s.log)
 	library.Register(r.Group("/users", access.Require), s.core.Library, s.log)
 	reader.Register(r.Group("/reader"), s.core.Catalog(), s.mangadex, access.Require, s.log)

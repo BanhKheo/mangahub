@@ -1,19 +1,27 @@
 package auth
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
 
-	tokenauth "mangahub/backend/auth"
+	"mangahub/backend/core"
 	"mangahub/backend/httpserver/internal/httpx"
-	pb "mangahub/gen/mangahubpb"
 )
 
+// Accounts is the account service the handlers call. *core.AuthService
+// implements it in-process; Refresh reads the caller from ctx
+// (auth.WithClaims), which httpx.RPCContext sets.
+type Accounts interface {
+	Register(ctx context.Context, username, email, password string) (core.Session, error)
+	Login(ctx context.Context, login, password string) (core.Session, error)
+	Refresh(ctx context.Context) (core.Session, error)
+}
+
 type handler struct {
-	accounts pb.AuthServiceClient
-	tokens   *tokenauth.TokenManager
+	accounts Accounts
 	log      *slog.Logger
 }
 
@@ -26,12 +34,12 @@ func (h *handler) register(c *gin.Context) {
 	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	resp, err := h.accounts.Register(ctx, &pb.RegisterRequest{Username: req.Username, Email: req.Email, Password: req.Password})
+	resp, err := h.accounts.Register(ctx, req.Username, req.Email, req.Password)
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
-	c.JSON(http.StatusCreated, h.toAuth(resp))
+	c.JSON(http.StatusCreated, toAuth(resp))
 }
 
 // POST /auth/login {"username","password"}; username may be an email.
@@ -46,12 +54,12 @@ func (h *handler) login(c *gin.Context) {
 	}
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	resp, err := h.accounts.Login(ctx, &pb.LoginRequest{Username: req.Username, Password: req.Password})
+	resp, err := h.accounts.Login(ctx, req.Username, req.Password)
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
-	c.JSON(http.StatusOK, h.toAuth(resp))
+	c.JSON(http.StatusOK, toAuth(resp))
 }
 
 // POST /auth/refresh with a still-valid token returns a new token and its
@@ -59,12 +67,12 @@ func (h *handler) login(c *gin.Context) {
 func (h *handler) refresh(c *gin.Context) {
 	ctx, cancel := httpx.RPCContext(c)
 	defer cancel()
-	resp, err := h.accounts.Refresh(ctx, &pb.RefreshRequest{})
+	resp, err := h.accounts.Refresh(ctx)
 	if err != nil {
 		httpx.FailRPC(c, h.log, err)
 		return
 	}
-	c.JSON(http.StatusOK, h.toAuth(resp))
+	c.JSON(http.StatusOK, toAuth(resp))
 }
 
 // GET /auth/me returns the token's user.

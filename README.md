@@ -166,3 +166,4 @@ data/                 seed manga (data/manga.json, data/mangadex.json)
 - [docs/protocols.md](docs/protocols.md): TCP, UDP and WebSocket messages
 - [docs/live-demo-script.vi.md](docs/live-demo-script.vi.md): live demo script (Vietnamese)
 - [docs/giai-thich-project.vi.md](docs/giai-thich-project.vi.md): how the project works, step by step along the demo, with likely questions (Vietnamese)
+- [postman/MangaHub-demo.postman_collection.json](postman/MangaHub-demo.postman_collection.json): Postman collection for the HTTP part of the demo (import it, then run folders 0-5)
