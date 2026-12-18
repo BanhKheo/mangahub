@@ -118,21 +118,21 @@ Lớp gọi store: `backend/catalog/service.go` (gRPC handler), `UpdateChapters`
 
 - **Mật khẩu**: `users.password_hash` trong `mangahub.db`, băm bằng **bcrypt** (`backend/auth/password.go`). Không có mật khẩu thô nào được lưu.
 - **Token**: **không lưu trong DB**. Đây là JWT HS256 có chữ ký, mang `uid`, `username`, `role`, hạn 24 giờ (`backend/auth/token.go`, `TokenTTL`). Server chỉ cần khoá bí mật `MANGAHUB_JWT_SECRET` để kiểm tra. Mặc định là `mangahub-dev-secret` (`config.go:43`); khi triển khai thật phải đổi.
-- **Admin mặc định**: tạo lúc backend khởi động nếu chưa có (`core.go:73-78`, `EnsureAdmin`), tài khoản `admin` / mật khẩu `admin123` (đổi bằng `MANGAHUB_ADMIN_USER`, `MANGAHUB_ADMIN_PASSWORD`).
+- **Admin mặc định**: tạo lúc backend khởi động nếu chưa có (`core.go:74-79`, `EnsureAdmin`), tài khoản `admin` / mật khẩu `admin123` (đổi bằng `MANGAHUB_ADMIN_USER`, `MANGAHUB_ADMIN_PASSWORD`).
 
 ### 5.2. Luồng
 
 | Bước | File |
 |---|---|
-| Đăng ký: validate, kiểm tra trùng, bcrypt, `INSERT`, phát token | `backend/core/auth.go:29` `Register` |
-| Đăng nhập: `FindByLogin`, `bcrypt.Compare`, phát token. Sai user và sai mật khẩu trả cùng một lỗi để không lộ username tồn tại | `core/auth.go:73` `Login` |
-| Làm mới token (đọc lại user để role/xoá tài khoản có hiệu lực) | `core/auth.go:92` `Refresh` |
+| Đăng ký: validate, kiểm tra trùng, bcrypt, `INSERT`, phát token | `backend/core/auth.go:28` `Register` |
+| Đăng nhập: `FindByLogin`, `bcrypt.Compare`, phát token. Sai user và sai mật khẩu trả cùng một lỗi để không lộ username tồn tại | `core/auth.go:72` `Login` |
+| Làm mới token (đọc lại user để role/xoá tài khoản có hiệu lực) | `core/auth.go:91` `Refresh` |
 | Route HTTP `/auth/register,login,me,refresh` | `backend/httpserver/auth/routes.go`, `handler.go` |
 | Middleware đọc `Authorization: Bearer <jwt>` | `backend/httpserver/auth/middleware.go:16` `Require`, `:31` `Optional` |
-| Kiểm tra role trong gRPC | `backend/internal/rpc/authorization.go:26` `RequireRole` |
+| Kiểm tra role trong gRPC | `backend/internal/rpc/authorization.go:28` `RequireRole` |
 | Catalog chỉ yêu cầu token cho `UpdateChapters`, các lệnh đọc mở | `backend/catalog/interceptors.go:14-25` |
 
-Khi admin phát hành chương, backend tự ký một **token service** (`uid 0`, role `service`, `backend/core/core.go:132` `serviceContext`) và gắn vào metadata gRPC `authorization` (`pkg/grpcclient/client.go:44`). Catalog dùng chung secret nên xác minh được token đó, và `UpdateChapters` chỉ nhận role `service` hoặc `admin` (`backend/catalog/service.go:118`).
+Khi admin phát hành chương, backend tự ký một **token service** (`uid 0`, role `service`, `backend/core/core.go:135` `serviceContext`) và gắn vào metadata gRPC `authorization` (`pkg/grpcclient/client.go:45` `WithToken`). Catalog dùng chung secret nên xác minh được token đó, và `UpdateChapters` chỉ nhận role `service` hoặc `admin` (`backend/catalog/service.go:118`).
 
 ### 5.3. Phía client giữ token ở đâu
 
@@ -190,7 +190,7 @@ Server làm proxy vì MangaDex chặn trình duyệt tải ảnh trực tiếp (
 
 1. **Sửa `data/*.json` không cập nhật DB đã có.** Muốn nạp lại phải xoá `catalog.db` (và `-wal`, `-shm`) rồi chạy lại Catalog.
 2. **Mất `mangahub.db` là mất toàn bộ tài khoản và thư viện**; mất `catalog.db` thì chỉ cần seed lại (nhưng mất các lần cập nhật số chương lúc chạy).
-3. **`user_library.manga_id` không có khoá ngoại**, nên backend tự hỏi Catalog xem manga có tồn tại khi thêm vào thư viện (`core/library.go:67`).
+3. **`user_library.manga_id` không có khoá ngoại**, nên backend tự hỏi Catalog xem manga có tồn tại khi thêm vào thư viện (`core/library.go:86`).
 4. **Secret mặc định `mangahub-dev-secret` và admin `admin123` chỉ phù hợp demo.** Đặt `MANGAHUB_JWT_SECRET` và `MANGAHUB_ADMIN_PASSWORD` khi chạy thật.
 5. Hai process phải chia sẻ **cùng** `MANGAHUB_JWT_SECRET`, nếu không Catalog từ chối token khi gọi `UpdateChapters`.
 

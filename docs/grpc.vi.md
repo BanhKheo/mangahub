@@ -38,30 +38,30 @@ CLI "mangahub grpc ..." ──── gRPC trực tiếp ────►   Catalo
 
 **Chỉ có một đường gRPC qua mạng thật**: Gin backend gọi Catalog Service. CLI có thêm nhóm lệnh `grpc` gọi thẳng Catalog để demo (`frontend/cli/grpc.go`).
 
-### 2.2. Các file `.proto`
+### 2.2. File `.proto`
+
+Project chỉ có **một** file `.proto`:
 
 | File | Nội dung | Qua mạng? |
 |---|---|---|
 | `proto/manga.proto` | `service MangaService`: `SearchManga`, `GetManga`, `RelatedManga`, `UpdateChapters` | **Có**, backend gọi Catalog ở `:9092` |
-| `proto/auth.proto` | `AuthService`: `Register`, `Login`, `Refresh` | Không. Chạy trong process backend |
-| `proto/library.proto` | `LibraryService`: thư viện, tiến độ, lịch sử | Không. Chạy trong process backend |
-| `proto/events.proto` | Kiểu `Event` cho event bus nội bộ | Không |
-| `proto/mangahub.proto` | Chỉ là comment mô tả hợp đồng | |
 
 Code sinh ra ở `gen/mangahubpb/` (lệnh `make proto` trong `Makefile:28`).
 
-**Vì sao Auth/Library có `.proto` mà không chạy qua mạng?** Ở phiên bản trước cả hệ thống là một gRPC server. Spec v3 tách manga ra service riêng; auth và library ở lại trong backend. Để không phải viết lại, backend vẫn dùng **interface client do gRPC sinh ra**, nhưng phần cài đặt là **lời gọi hàm thường** (`backend/core/local.go`, `localAuth`, `localLibrary`). Token vẫn được truyền qua metadata `authorization` như gRPC thật. Lợi ích: muốn tách Auth/Library ra service riêng sau này chỉ cần đổi chỗ khởi tạo.
+**Vì sao Auth và Library không có `.proto`?** Chúng chạy ngay trong process backend, không đi qua mạng, nên chỉ là **lời gọi hàm Go bình thường** với struct Go thường (`backend/core/types.go`). HTTP và TCP gọi `AuthService`/`LibraryService` qua các interface nhỏ khai báo ở nơi dùng (ví dụ `Accounts` trong `backend/httpserver/auth/handler.go`, `Library` trong `backend/tcp/server.go`). Protobuf và gRPC chỉ dùng ở chỗ thật sự qua ranh giới process: backend gọi Catalog.
+
+Phiên bản trước từng có `auth.proto`, `library.proto`, `events.proto` và một lớp giả lập gRPC client trong process. Lớp này đã bị xoá vì không có gì phục vụ chúng qua mạng, và nó gây ra một lỗi thật: token của người dùng bị gửi kèm sang Catalog, đứng trước token service, nên `UpdateChapters` chạy bằng token của admin thay vì token service.
 
 ### 2.3. Các file code chính
 
 | Vai trò | File |
 |---|---|
-| Khởi tạo gRPC server, health service, reflection, graceful stop | `backend/catalog/server.go:47` `NewGRPCServer`, `:57` `Serve` |
+| Khởi tạo gRPC server, health service, reflection, graceful stop | `backend/catalog/server.go:48` `NewGRPCServer`, `:58` `Serve` |
 | Cài đặt các RPC | `backend/catalog/service.go` (`UpdateChapters` ở dòng 117) |
 | Interceptor: xác thực token + log mỗi lời gọi | `backend/catalog/interceptors.go` |
 | Client: kết nối, gắn token, ping health | `pkg/grpcclient/client.go` |
-| Backend gọi Catalog có timeout, đổi lỗi | `backend/core/core.go:98` `manga()`, `:111` `catalogError()` |
-| Token service khi backend gọi `UpdateChapters` | `backend/core/core.go:132` `serviceContext()` |
+| Backend gọi Catalog có timeout, đổi lỗi | `backend/core/core.go:99` `manga()`, `:112` `catalogError()` |
+| Token service khi backend gọi `UpdateChapters` | `backend/core/core.go:135` `serviceContext()` |
 | Đổi mã lỗi gRPC sang HTTP status | `backend/httpserver/internal/httpx/rpc.go` `FailRPC` |
 | CLI gọi gRPC trực tiếp | `frontend/cli/grpc.go` |
 
@@ -73,7 +73,8 @@ Code sinh ra ở `gen/mangahubpb/` (lệnh `make proto` trong `Makefile:28`).
 
 ```
 Trình duyệt ── GET /api/manga?q=one ──► Gin handler (httpserver/manga/handler.go)
-                                          │ httpx.RPCContext: timeout 5s, gắn token nếu có
+                                          │ httpx.RPCContext: timeout 5s, gắn claims nếu đã đăng nhập
+                                          │ (token người dùng KHÔNG gửi sang Catalog)
                                           ▼
                                    catalog.SearchManga(ctx, req)   ← code sinh từ manga.proto
                                           │ protobuf nhị phân qua HTTP/2, :9092
@@ -89,7 +90,7 @@ Trình duyệt ── GET /api/manga?q=one ──► Gin handler (httpserver/man
 
 1. Admin gọi `POST /api/admin/manga/:id/release`.
 2. `core.ReleaseChapter` (`backend/core/release.go`) gọi `GetManga` để lấy số chương hiện tại.
-3. `serviceContext()` ký một JWT role `service` và gắn vào metadata `authorization: Bearer ...`.
+3. `serviceContext()` ký một JWT role `service` và gắn vào metadata `authorization: Bearer ...`. `WithToken` **thay** giá trị cũ chứ không thêm, nên Catalog chỉ thấy token service.
 4. Gọi `UpdateChapters(total + 1)` với deadline `MANGAHUB_CATALOG_TIMEOUT` (mặc định 3 giây).
 5. Catalog: interceptor thấy đây là method được bảo vệ, kiểm tra token; `RequireRole(service, admin)`; cập nhật SQLite trong transaction.
 6. Backend lấy danh sách người theo dõi từ `mangahub.db`, rồi phát event `CHAPTER_RELEASED`. UDP, WebSocket chat và WebSocket notify nhận event này (xem `udp.vi.md`, `websocket.vi.md`).
@@ -195,7 +196,7 @@ Trình duyệt ── GET /api/manga?q=one ──► Gin handler (httpserver/man
     Thời điểm mà sau đó lời gọi bị huỷ. Mỗi lời gọi tới Catalog có deadline 3 giây (`MANGAHUB_CATALOG_TIMEOUT`), cả request HTTP tối đa 5 giây.
 
 11. **Token truyền qua gRPC như thế nào?**
-    Qua metadata (tương tự header HTTP) với khoá `authorization`, giá trị `Bearer <jwt>` (`grpcclient.WithToken`).
+    Qua metadata (tương tự header HTTP) với khoá `authorization`, giá trị `Bearer <jwt>` (`grpcclient.WithToken`). Backend chỉ gửi token `service` khi gọi `UpdateChapters`; các lệnh đọc không gửi token, và token của người dùng không bao giờ được chuyển sang Catalog.
 
 12. **Interceptor là gì?**
     Hàm chạy bao quanh mọi RPC, giống middleware của HTTP. Project dùng interceptor để kiểm tra token và ghi log tên method, mã kết quả, thời gian xử lý.
@@ -212,8 +213,8 @@ Trình duyệt ── GET /api/manga?q=one ──► Gin handler (httpserver/man
 16. **Có dùng streaming không?**
     Không. Tất cả là unary (một request, một response). Thông báo thời gian thực dùng TCP, UDP và WebSocket.
 
-17. **Auth và Library có `.proto` nhưng có chạy gRPC không?**
-    Không chạy qua mạng. Backend dùng interface client sinh từ `.proto` nhưng cài đặt bằng lời gọi hàm trong cùng process (`core/local.go`). Giữ được kiểu dữ liệu chung và dễ tách ra service sau này.
+17. **Auth và Library có dùng gRPC không?**
+    Không. Chúng nằm trong process backend nên chỉ là lời gọi hàm Go bình thường, không có file `.proto`. gRPC chỉ dùng giữa backend và Catalog vì đó là hai process riêng. Dùng gRPC trong cùng một process chỉ thêm code mà không có lợi gì.
 
 18. **Sửa `.proto` xong phải làm gì?**
     Chạy `make proto` để sinh lại code trong `gen/mangahubpb`, rồi sửa code server/client cho khớp.
@@ -222,7 +223,7 @@ Trình duyệt ── GET /api/manga?q=one ──► Gin handler (httpserver/man
     Không, nếu dùng số trường mới và không đổi số cũ. Client cũ bỏ qua trường lạ. Đây là khả năng tương thích ngược của protobuf.
 
 20. **Graceful shutdown của gRPC server làm gì?**
-    Ngừng nhận lời gọi mới, chờ các lời gọi đang chạy xong tối đa 5 giây rồi mới dừng hẳn (`server.go:57`).
+    Ngừng nhận lời gọi mới, chờ các lời gọi đang chạy xong tối đa 5 giây rồi mới dừng hẳn (`backend/catalog/server.go:58`).
 
 21. **gRPC khác WebSocket ở đâu?**
     gRPC dùng cho service gọi service theo kiểu hỏi-đáp có kiểu dữ liệu chặt. WebSocket là kênh hai chiều lâu dài với trình duyệt, dùng cho chat và thông báo.
