@@ -63,6 +63,67 @@ Bạn có thể thử bằng tay: `ncat localhost 9090` rồi gõ từng dòng J
 
 ## 4. Luồng hoạt động
 
+### Sơ đồ hoạt động tổng thể
+
+`Serve` chạy vòng nhận kết nối, đồng thời khởi chạy subscriber của event bus và `broadcastLoop`. Mỗi TCP connection được xử lý riêng: goroutine `handle` đọc các dòng JSON, còn `writeLoop` ghi các dòng đang chờ. Các event tiến độ từ HTTP hoặc TCP được chuyển tới những session TCP khác của cùng user, không gửi lại session nguồn.
+
+```mermaid
+flowchart LR
+  subgraph S["TCP server: Serve"]
+    S1["Bắt đầu Serve"] --> S2["Khởi chạy event subscriber<br/>và broadcastLoop"]
+    S2 --> S3["Accept TCP connection"]
+    S3 --> S4{"Còn chỗ?<br/>connections + pending < 100"}
+    S4 -->|Không| S5["Gửi error: server at capacity<br/>rồi đóng connection"]
+    S5 --> S3
+    S4 -->|Có| S6["Đưa vào pending<br/>khởi chạy goroutine handle"]
+    S6 --> S3
+  end
+
+  subgraph C["Một TCP connection: handle"]
+    C1["Đọc dòng JSON đầu tiên<br/>auth trong 10 giây<br/>có thể trả lời ping"] --> C2{"Auth hợp lệ?"}
+    C2 -->|Không / timeout| C3["Gỡ khỏi pending<br/>gửi error nếu phù hợp<br/>đóng connection"]
+    C2 -->|Có| C4["Tạo session<br/>đưa vào connections<br/>xếp welcome trước"]
+    C4 --> C5["Khởi chạy writeLoop"]
+    C5 --> C6["handle đọc dòng JSON<br/>với idle deadline"]
+    C6 --> C7{"Đọc được dòng?"}
+    C7 -->|Có| C8{"Loại request"}
+    C7 -->|EOF / lỗi / timeout| C14["Xóa session khỏi connections<br/>đóng hàng đợi send"]
+    C8 -->|ping| C9["Xếp pong vào send"]
+    C8 -->|status| C10["Xếp status vào send"]
+    C8 -->|progress| C11["Validate rồi gọi<br/>Library.UpdateProgress"]
+    C11 --> C12{"Lưu thành công?"}
+    C12 -->|Không| C13["Xếp error vào send"]
+    C12 -->|Có| C15["Xếp progress_saved vào send"]
+    C9 --> C6
+    C10 --> C6
+    C13 --> C6
+    C15 --> C6
+  end
+
+  subgraph E["Event bus và đồng bộ session"]
+    E1["Progress event được publish<br/>từ HTTP hoặc TCP"] --> E2["TCP onEvent<br/>đưa update vào Broadcast"]
+    E2 --> E3["broadcastLoop tìm connection<br/>cùng user_id, trừ origin_session"]
+    E3 --> E4["enqueue progress_updated<br/>cho các session còn lại"]
+  end
+
+  subgraph W["Một session: writeLoop"]
+    W1["Đọc dòng từ send"] --> W2["Ghi JSON + newline<br/>deadline 5 giây"]
+    W2 --> W1
+    W1 -->|send đã đóng| W3["Đóng TCP connection"]
+  end
+
+  S6 --> C1
+  C15 --> E1
+  C4 --> W1
+  C9 --> W1
+  C10 --> W1
+  C13 --> W1
+  C15 --> W1
+  E4 --> W1
+```
+
+Mũi tên vào `writeLoop` biểu thị dữ liệu được đưa vào hàng đợi `send`; writer gửi chúng lần lượt qua TCP. Khi có tiến độ mới, session gửi nhận `progress_saved`, còn các session khác của cùng user nhận `progress_updated`.
+
 ### 4.1. Kết nối và xác thực (`session.go` `handle`, `authenticate`)
 
 1. `ln.Accept()` nhận kết nối. Nếu đã có **100 kết nối** (`DefaultMaxConns`), gửi `error` "server at capacity" rồi đóng.

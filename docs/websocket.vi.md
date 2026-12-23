@@ -68,6 +68,61 @@ Phòng là `general` hoặc **id của một manga** (ví dụ `one-piece`). Ph�
    - `readPump`: đọc frame, kiểm tra hợp lệ, chuyển vào hub.
    - `writePump`: lấy tin từ hàng đợi `out` (64 tin) và ghi ra socket, gửi `ping` mỗi 25 giây.
 
+### Sơ đồ hoạt động tổng thể
+
+`ChatHub` được tạo khi khởi tạo backend. Khi HTTP server chạy, nó khởi chạy **một goroutine `Hub.Run()`** để xử lý sự kiện của mọi kết nối chat. Mỗi WebSocket connection có `readPump` và `writePump` riêng; một kết nối đã nâng cấp không gọi `Run()` lần nữa.
+
+```mermaid
+flowchart LR
+  subgraph B["Backend khởi động"]
+    B1([Bắt đầu]) --> B2["Tạo một ChatHub"]
+    B2 --> B3["HTTP Serve khởi chạy go Hub.Run(ctx)"]
+    B3 --> B4["HTTP server nhận request"]
+    B5["HTTP server nhận event cần thông báo"] -->|Announce / Broadcast| H2
+  end
+
+  subgraph C["Mỗi kết nối WebSocket"]
+    C1["Client gửi GET /ws/chat<br/>Upgrade: websocket"] --> C2["ServeHTTP"]
+    C2 --> C3{"Upgrade thành công?"}
+    C3 -->|Không| C4["Ghi log và kết thúc"]
+    C3 -->|Có: trả 101| C5["Đọc frame join đầu tiên"]
+    C5 --> C6{"JWT và phòng hợp lệ?"}
+    C6 -->|Không| C7["Gửi lỗi và đóng kết nối"]
+    C6 -->|Có| C8["Tạo Client"]
+    C8 -->|Gửi vào Register| H2
+    C8 --> C9["Chạy readPump và writePump song song"]
+    C9 --> C10["readPump đọc frame"]
+    C10 --> C11{"Frame hợp lệ và kết nối còn mở?"}
+    C11 -->|Có| C12["Kiểm tra request<br/>message, switch, users, history, PM"]
+    C12 -->|Gửi vào requests| H2
+    C12 --> C10
+    C11 -->|Không / kết nối đóng| C13["defer gửi Unregister<br/>rồi đóng WebSocket"]
+    C13 -->|Unregister| H2
+    C14["writePump chờ dữ liệu trong out"] --> C15["Ghi frame ra WebSocket"]
+    C15 --> C16["Client nhận tin"]
+    C15 --> C14
+  end
+
+  subgraph H["Một goroutine: ChatHub.Run"]
+    H1["Vòng lặp select chờ sự kiện"] --> H2{"Sự kiện nào đến?"}
+    H2 -->|Register| H3["join: thêm client vào phòng"]
+    H2 -->|requests| H4["handle: xử lý request"]
+    H2 -->|Broadcast| H5["deliver: phát tin vào phòng"]
+    H2 -->|Unregister| H6["leave: gỡ client<br/>và đóng hàng đợi out"]
+    H4 --> H7["Xếp reply/tin nhắn<br/>vào out của client nhận"]
+    H5 --> H7
+    H3 --> H1
+    H4 --> H1
+    H5 --> H1
+    H6 --> H1
+  end
+
+  H3 --> C14
+  H7 --> C14
+```
+
+Luồng tin nhắn thông thường là: `readPump` gửi request vào `requests` → `Hub.Run()` xử lý → Hub đưa tin vào hàng đợi `out` của các client nhận → `writePump` ghi tin lên WebSocket. Với `switch`, Hub rời phòng cũ rồi tham gia phòng mới; kết nối WebSocket hiện tại vẫn được giữ nguyên.
+
 ### 3.3. Mô hình Hub
 
 ```

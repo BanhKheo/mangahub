@@ -60,6 +60,76 @@ Ví dụ:
 
 ## 4. Luồng hoạt động
 
+### Sơ đồ hoạt động tổng thể
+
+UDP không giữ connection với client: server đọc từng datagram và dùng địa chỉ nguồn IP:port để trả lời hoặc gửi thông báo. `Serve` đọc datagram; một worker riêng theo dõi event phát hành chương, còn `maintain` xử lý retry và hết hạn đăng ký.
+
+```mermaid
+flowchart LR
+  subgraph S["UDP server: Serve"]
+    S1["Khởi chạy Serve"] --> S2["Khởi chạy event subscriber<br/>và maintain"]
+    S2 --> S3["ReadFromUDP: nhận datagram<br/>và địa chỉ nguồn"]
+    S3 --> S4["Decode JSON rồi handle(addr, req)"]
+    S4 --> S5{"Loại request"}
+    S5 -->|subscribe / register| S6["Xác thực JWT"]
+    S6 --> S7{"Token hợp lệ?"}
+    S7 -->|Không| S8["Gửi error tới addr"]
+    S7 -->|Có| S9["Lưu hoặc gia hạn subscriber<br/>theo địa chỉ nguồn"]
+    S9 --> S10["Gửi subscribed"]
+    S5 -->|unsubscribe| S11["Xóa subscriber theo addr<br/>gửi unsubscribed"]
+    S5 -->|ping| S12["Cập nhật lastSeen<br/>gửi pong"]
+    S5 -->|ack| S13["Nếu id và addr khớp:<br/>xóa pending, reset failures"]
+    S5 -->|JSON/type sai| S15["Gửi error"]
+    S8 --> S3
+    S10 --> S3
+    S11 --> S3
+    S12 --> S3
+    S13 --> S3
+    S15 --> S3
+  end
+
+  subgraph E["Event phát hành chapter"]
+    E1["Admin release chapter"] --> E2["core publish CHAPTER_RELEASED"]
+    E2 --> E3["UDP onEvent lọc subscriber:<br/>all hoặc user nằm trong followers"]
+    E3 --> D1["notifyLocked: gán id<br/>lưu pending"]
+    D1 --> E5["Gửi notification datagram"]
+  end
+
+  subgraph C["Client UDP"]
+    C1["Gửi subscribe datagram"] --> S3
+    C2["Nhận subscribed"] --> C3["Chờ thông báo"]
+    C3 --> C4["Nhận notification<br/>hiển thị nếu id chưa thấy"]
+    C4 --> C5["Gửi ack cùng notification id"]
+    C5 --> S3
+    C6["Client gửi ping định kỳ"] --> S3
+    C7["Nhận pong"] --> C3
+  end
+
+  subgraph M["Worker maintain: chạy định kỳ"]
+    M1["Ticker"] --> M2{"Có pending<br/>quá RetryInterval?"}
+    M2 -->|Chưa| M4{"Subscriber quá ClientTTL?"}
+    M2 -->|Có, attempts < MaxAttempts| M3["Tăng attempts, cập nhật lastSent<br/>gửi lại datagram"]
+    M2 -->|Có, đã hết attempts| M5["Xóa pending<br/>tăng failures liên tiếp"]
+    M5 --> M6{"Failures đạt 3?"}
+    M6 -->|Có| M7["Xóa subscriber"]
+    M6 -->|Chưa| M4
+    M3 --> M4
+    M4 -->|Có| M8["Xóa đăng ký hết hạn"]
+    M4 -->|Không| M1
+    M7 --> M1
+    M8 --> M1
+  end
+
+  S10 --> C2
+  S12 --> C7
+  E5 --> C4
+  D1 -. pending được maintain theo dõi .-> M2
+  C5 --> S13
+  M3 --> C4
+```
+
+Đây là các luồng chạy độc lập: vòng đọc xử lý datagram đến, `onEvent` gửi thông báo khi có chapter release, và `maintain` retry/expire theo timer. UDP không chờ client nhận; server chỉ biết client đã xác nhận khi nhận datagram `ack` có đúng `id` và địa chỉ nguồn.
+
 ### 4.1. Đăng ký (`requests.go` `handle`)
 
 1. Client gửi `subscribe` kèm JWT.
